@@ -1,0 +1,130 @@
+import Foundation
+
+/// Runs one long-lived child process and keeps it running.
+///
+/// This replaces a launchd LaunchAgent plus a hand-written shell wrapper per
+/// service. Two behaviours are carried over deliberately from the setup it
+/// replaces, because both were learned from this deployment failing:
+///
+///   - go2rtc can panic in its Nest extend timer, so it needs restarting on
+///     crash rather than being assumed to stay up (run-go2rtc.sh does this in
+///     a `while true` loop).
+///   - Restarts back off. A service that cannot start must not be respawned in
+///     a tight loop, and launchd's KeepAlive throttling is what was quietly
+///     providing that until now.
+///
+/// Deliberately NOT carried over: `exec pnpm --filter @nightjar/node start`.
+/// A packaged app cannot depend on a package manager, a repo checkout, or
+/// /opt/homebrew being on PATH.
+/// Main-actor isolated: every state change drives the menu bar, and Swift 6
+/// will not let a termination handler on an arbitrary thread touch it otherwise.
+@MainActor
+final class Supervisor {
+  enum State: Equatable {
+    case stopped
+    case running(pid: Int32, since: Date)
+    case backingOff(until: Date, lastExit: Int32)
+  }
+
+  let name: String
+  private let executable: URL
+  private let arguments: [String]
+  private let environment: [String: String]
+  private let logFile: URL
+
+  private var process: Process?
+  private var stopping = false
+  private var backoff: TimeInterval = 1
+  private let backoffCap: TimeInterval = 30
+  /// A run this long is treated as healthy and resets the backoff — the same
+  /// idea as the recorder's STABLE_MS, and for the same reason: a process that
+  /// worked for a while and then died is a fresh failure, not an escalating one.
+  private let stableInterval: TimeInterval = 30
+
+  private(set) var state: State = .stopped {
+    didSet { if state != oldValue { onStateChange?(state) } }
+  }
+  var onStateChange: ((State) -> Void)?
+
+  init(
+    name: String,
+    executable: URL,
+    arguments: [String] = [],
+    environment: [String: String] = [:],
+    logFile: URL
+  ) {
+    self.name = name
+    self.executable = executable
+    self.arguments = arguments
+    self.environment = environment
+    self.logFile = logFile
+  }
+
+  func start() {
+    stopping = false
+    spawn()
+  }
+
+  /// Ask the child to exit and stay stopped. SIGTERM rather than SIGKILL: the
+  /// node saves learned state on SIGTERM (scenery tracks, open segments), and
+  /// killing it outright throws that away.
+  func stop() {
+    stopping = true
+    guard let process, process.isRunning else {
+      state = .stopped
+      return
+    }
+    process.terminate()
+  }
+
+  private func spawn() {
+    guard !stopping else { return }
+    let process = Process()
+    process.executableURL = executable
+    process.arguments = arguments
+    process.environment = environment
+
+    if !FileManager.default.fileExists(atPath: logFile.path) {
+      FileManager.default.createFile(atPath: logFile.path, contents: nil)
+    }
+    if let handle = try? FileHandle(forWritingTo: logFile) {
+      _ = try? handle.seekToEnd()
+      process.standardOutput = handle
+      process.standardError = handle
+    }
+
+    // Runs on an arbitrary thread. Capture only the exit status, which is
+    // Sendable, and hop to the main actor rather than carrying the Process.
+    process.terminationHandler = { [weak self] finished in
+      let status = finished.terminationStatus
+      Task { @MainActor in self?.childExited(status: status) }
+    }
+
+    do {
+      try process.run()
+      self.process = process
+      state = .running(pid: process.processIdentifier, since: Date())
+    } catch {
+      // Could not even launch — treat it as an exit so the backoff applies
+      // rather than spinning.
+      childExited(status: -1)
+    }
+  }
+
+  private func childExited(status code: Int32) {
+    if stopping {
+      state = .stopped
+      return
+    }
+    if case .running(_, let since) = state, Date().timeIntervalSince(since) > stableInterval {
+      backoff = 1
+    }
+    let delay = backoff
+    backoff = min(backoff * 2, backoffCap)
+    state = .backingOff(until: Date().addingTimeInterval(delay), lastExit: code)
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(delay))
+      self?.spawn()
+    }
+  }
+}

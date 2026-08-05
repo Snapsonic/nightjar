@@ -1,0 +1,9 @@
+# SwiftPM build products
+.build/
+
+# Third-party binaries fetched by scripts/fetch-runtime.sh, and the assembled
+# bundle. Deliberately not committed: ~225MB of node/ffmpeg/go2rtc that the
+# script reproduces exactly, verified against the sha256 pins it carries.
+vendor/
+build/
+Nightjar.app/

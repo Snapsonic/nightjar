@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parentPort } from "node:worker_threads";
 import { decode as decodeJpeg } from "jpeg-js";
@@ -53,7 +54,14 @@ import type { Detection, EventKind } from "@nightjar/shared";
 
 /* ---------- constants (tuning lives here, not in NodeConfig) ---------- */
 
-const MODEL_PATH = fileURLToPath(new URL("../../models/yolox_s.onnx", import.meta.url));
+/** Every other location the node uses comes from the environment (CONFIG_DIR,
+ *  DB_DIR, GO2RTC_CONFIG_DIR); the model is the last one that did not, which
+ *  made it the one thing tying the runtime to a source checkout. The relative
+ *  fallback is what a repo run still uses, so nothing has to be set in dev. */
+const MODEL_DIR = process.env.NIGHTJAR_MODEL_DIR;
+const MODEL_PATH = MODEL_DIR
+  ? join(MODEL_DIR, "yolox_s.onnx")
+  : fileURLToPath(new URL("../../models/yolox_s.onnx", import.meta.url));
 /** YOLOX-s test size (see the official ONNXRuntime demo table); the released
  *  ONNX export fixes the input shape at this size, so it is not tunable here. */
 const INPUT_SIZE = 640;

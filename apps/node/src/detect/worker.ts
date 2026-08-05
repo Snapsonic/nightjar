@@ -29,7 +29,12 @@ export class DetectWorker {
     if (this.worker) return this.worker;
     if (this.workerFailed) return null;
     try {
-      const worker = new Worker(new URL("./inference-worker.ts", import.meta.url));
+      // Under tsx this module is the .ts source and the worker is loaded as
+      // .ts; in the packaged Mac app both have been bundled to .js sitting
+      // side by side. Deriving the extension from this module's own URL keeps
+      // one line working in both, instead of a build-time substitution.
+      const ext = import.meta.url.endsWith(".ts") ? "ts" : "js";
+      const worker = new Worker(new URL(`./inference-worker.${ext}`, import.meta.url));
       worker.unref();
       worker.on("message", (response: DetectResponse) => {
         const resolve = this.pending.get(response.id);

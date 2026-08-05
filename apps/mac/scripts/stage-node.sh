@@ -1,0 +1,123 @@
+#!/bin/bash
+# Stage the Nightjar node as a self-contained payload — no pnpm, no tsx, no
+# repo checkout at runtime.
+#
+# The installed node today is `pnpm --filter @nightjar/node start`, which is
+# `tsx src/main.ts` inside a workspace. That is three dependencies a normal
+# user has no reason to have, so the payload replaces all of it: the
+# TypeScript is bundled ahead of time, and the only things left on disk are
+# plain .js plus the two packages that cannot be bundled because they are
+# native code.
+#
+# Usage: stage-node.sh <output-dir>
+set -euo pipefail
+
+OUT="${1:?usage: stage-node.sh <output-dir>}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+
+ESBUILD="$(find "$REPO/node_modules/.pnpm" -path "*@esbuild/darwin-arm64*/bin/esbuild" -type f 2>/dev/null | head -1)"
+[ -x "$ESBUILD" ] || { echo "stage-node: esbuild not found — run pnpm install" >&2; exit 1; }
+
+rm -rf "$OUT"
+mkdir -p "$OUT/models" "$OUT/node_modules"
+
+# --- 1. bundle the TypeScript ------------------------------------------------
+# Two entry points, emitted flat and side by side: main.js and the detection
+# worker it spawns. They must land in the same directory because the worker is
+# resolved relative to its parent module (see detect/worker.ts).
+#
+# The native packages stay external — esbuild cannot inline a .node addon, and
+# rewriting their loader paths would break the way each finds its own binary.
+#
+# The output has to be ESM, because the node's own source uses import.meta.url
+# to locate both the worker and the model. But fastify and avvio are still
+# CommonJS and call require() at runtime, and esbuild's ESM output replaces
+# require with a stub that throws. The banner hands those modules a real one:
+# esbuild's stub defers to a global `require` when it finds one.
+BANNER='import{createRequire as __nj_cr}from"node:module";import{fileURLToPath as __nj_f}from"node:url";import{dirname as __nj_d}from"node:path";const require=__nj_cr(import.meta.url);const __filename=__nj_f(import.meta.url);const __dirname=__nj_d(__filename);'
+
+for entry in "src/main.ts:main.js" "src/detect/inference-worker.ts:inference-worker.js"; do
+  "$ESBUILD" "$REPO/apps/node/${entry%%:*}" \
+    --bundle --platform=node --target=node24 --format=esm \
+    --external:better-sqlite3 --external:onnxruntime-node \
+    --banner:js="$BANNER" \
+    --outfile="$OUT/${entry##*:}" --log-level=warning
+done
+
+# --- 2. native packages ------------------------------------------------------
+# Walk the pnpm store graph and flatten the transitive closure of the two
+# native packages into one plain node_modules.
+#
+# A store entry (.pnpm/<name>@<ver>/node_modules/) holds the real package plus
+# a symlink per *direct* dependency, each pointing at that dependency's own
+# store entry. Copying one entry is therefore not enough — better-sqlite3
+# needs `bindings`, which needs `file-uri-to-path`, which lives two entries
+# away. Follow the symlinks instead of guessing at version directory names.
+python3 - "$REPO/node_modules/.pnpm" "$OUT/node_modules" better-sqlite3 onnxruntime-node <<'PY'
+import os, shutil, sys
+
+store, out, roots = sys.argv[1], sys.argv[2], sys.argv[3:]
+
+def entry_for(name):
+    """The store node_modules/ directory that owns `name`."""
+    for d in sorted(os.listdir(store)):
+        # scoped packages are stored as `@scope+name@version`
+        flat = name.replace("/", "+")
+        if d.startswith(flat + "@") and os.path.isdir(os.path.join(store, d, "node_modules", name)):
+            return os.path.join(store, d, "node_modules")
+    return None
+
+seen, queue = set(), list(roots)
+while queue:
+    name = queue.pop()
+    if name in seen:
+        continue
+    seen.add(name)
+    nm = entry_for(name)
+    if nm is None:
+        sys.exit(f"stage-node: {name} not found in the pnpm store — run pnpm install")
+    dest = os.path.join(out, name)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    shutil.copytree(os.path.join(nm, name), dest, symlinks=False, dirs_exist_ok=True)
+    # siblings of the package in its store entry are exactly its direct deps
+    for sib in os.listdir(nm):
+        p = os.path.join(nm, sib)
+        if sib.startswith("@") and os.path.isdir(p):
+            queue += [f"{sib}/{s}" for s in os.listdir(p)]
+        elif os.path.islink(p):
+            queue.append(sib)
+print("stage-node: staged packages —", ", ".join(sorted(seen)))
+PY
+
+# onnxruntime ships prebuilt binaries for every platform it supports; three
+# quarters of the payload would otherwise be Windows and Linux libraries that
+# can never load here.
+ORT_BIN="$OUT/node_modules/onnxruntime-node/bin/napi-v6"
+[ -d "$ORT_BIN" ] && find "$ORT_BIN" -maxdepth 1 -mindepth 1 ! -name darwin -exec rm -rf {} +
+[ -d "$ORT_BIN/darwin" ] && find "$ORT_BIN/darwin" -maxdepth 1 -mindepth 1 ! -name arm64 -exec rm -rf {} +
+
+# The two dylibs are byte-identical; the copy above turned one hard link into
+# 38MB of duplicate.
+ORT_LIB="$ORT_BIN/darwin/arm64"
+if [ -f "$ORT_LIB/libonnxruntime.1.dylib" ] && [ -f "$ORT_LIB/libonnxruntime.1.27.0.dylib" ]; then
+  if cmp -s "$ORT_LIB/libonnxruntime.1.dylib" "$ORT_LIB/libonnxruntime.1.27.0.dylib"; then
+    ln -f "$ORT_LIB/libonnxruntime.1.dylib" "$ORT_LIB/libonnxruntime.1.27.0.dylib"
+  fi
+fi
+
+# better-sqlite3 builds from source into build/Release; everything it needed to
+# do that (9.5MB of amalgamated SQLite source, node-gyp intermediates) is dead
+# weight once the addon exists.
+BS3="$OUT/node_modules/better-sqlite3"
+rm -rf "$BS3/deps" "$BS3/src" "$BS3/build/Release/obj" "$BS3/build/Release/obj.target" \
+       "$BS3/build/deps" "$BS3/build/Makefile" "$BS3/prebuilds"
+rm -rf "$OUT/node_modules/prebuild-install"
+
+# --- 3. the detection model --------------------------------------------------
+# Gitignored and 35MB, so it is fetched rather than committed; a build machine
+# that has never run the node will not have it.
+MODEL="$REPO/apps/node/models/yolox_s.onnx"
+[ -f "$MODEL" ] || { echo "stage-node: missing $MODEL — run pnpm --filter @nightjar/node fetch-model" >&2; exit 1; }
+cp "$MODEL" "$OUT/models/"
+
+echo "stage-node: staged $(du -sh "$OUT" | cut -f1) in $OUT"
