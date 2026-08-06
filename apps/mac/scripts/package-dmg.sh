@@ -52,9 +52,18 @@ echo "==> $DMG ($(du -h "$DMG" | cut -f1))"
 # "Apple could not verify Nightjar is free of malware". That is not a flaw in
 # the image — it is the missing Developer ID signature and notarization. Say so
 # here rather than letting it be discovered by whoever opens the DMG.
-if ! codesign -dv "$APP" 2>&1 | grep -q "Authority=Developer ID"; then
-  echo
-  echo "    NOTE: ad-hoc signed. This image is fine for your own machines, but"
-  echo "    Gatekeeper will block it on anyone else's until the app is signed"
-  echo "    with a Developer ID certificate and notarized."
-fi
+# Captured rather than piped into grep -q, which took two goes to get right.
+# `codesign -dv` prints no Authority lines at all (needs -dvv), and piping into
+# `grep -q` then breaks it a second way: grep exits on the first match, codesign
+# dies with EPIPE, and `set -o pipefail` reports the pipeline as failed — so a
+# correctly signed build was reported as ad-hoc, which is exactly backwards.
+AUTHORITY="$(codesign -dvv "$APP" 2>&1 || true)"
+case "$AUTHORITY" in
+  *"Authority=Developer ID"*) ;;
+  *)
+    echo
+    echo "    NOTE: ad-hoc signed. This image is fine for your own machines, but"
+    echo "    Gatekeeper will block it on anyone else's until the app is signed"
+    echo "    with a Developer ID certificate and notarized."
+    ;;
+esac

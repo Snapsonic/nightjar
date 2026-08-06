@@ -44,6 +44,20 @@ for entry in "src/main.ts:main.js" "src/detect/inference-worker.ts:inference-wor
     --outfile="$OUT/${entry##*:}" --log-level=warning
 done
 
+# Declare the module type. Without this, Node has nothing next to main.js
+# telling it the file is ESM, so it tries CommonJS, fails, reparses as a module
+# and warns — and to find that out it walks up the directory tree looking for a
+# package.json, straight out of the bundle. On the build machine it lands on
+# the repo's own package.json, which is exactly the dependency on a source
+# checkout this payload exists to remove.
+cat > "$OUT/package.json" <<'JSON'
+{
+  "name": "nightjar-node-payload",
+  "private": true,
+  "type": "module"
+}
+JSON
+
 # --- 2. native packages ------------------------------------------------------
 # Walk the pnpm store graph and flatten the transitive closure of the two
 # native packages into one plain node_modules.

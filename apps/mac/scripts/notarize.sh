@@ -35,7 +35,9 @@ fi
 
 # Notarization rejects ad-hoc signatures, and it does so after the upload and
 # the wait. Catch it in a second here instead.
-if ! codesign -dv "$DMG" 2>&1 | grep -q "Authority=Developer ID Application"; then
+# Captured, not piped into grep -q: with `set -o pipefail`, grep exiting early
+# makes codesign die with EPIPE and the whole pipeline report failure.
+if ! { codesign -dvv "$DMG" 2>&1 || true; } | grep -q "Authority=Developer ID Application"; then
   inner="$(mktemp -d)"
   hdiutil attach "$DMG" -mountpoint "$inner" -nobrowse -quiet
   authority="$(codesign -dvv "$inner/Nightjar.app" 2>&1 | grep -m1 "Authority=" || true)"
