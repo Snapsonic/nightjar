@@ -42,21 +42,14 @@ enum Services {
       // node when the host's timezone changes.
       "TZ": TimeZone.current.identifier,
     ]
-    // Settings baked into Info.plist at build time, if the builder chose to.
+    // Publishable cloud settings, baked into Info.plist at build time. The anon
+    // key is designed to ship in clients and is governed by row-level security.
     //
-    // The Supabase pair is publishable by design — the anon key is meant to
-    // ship in clients and is governed by row-level security.
-    //
-    // The Google pair is NOT, and it is listed here as a mechanism rather than
-    // a recommendation. Nest cameras stop recording within minutes without it,
-    // because their streams must be continually extended, so a build for your
-    // own machines needs it present. A build handed to strangers must not have
-    // it: anyone can read it back out of the bundle. build.sh injects only what
-    // is exported, so the choice is made per build rather than in the source.
-    for key in [
-      "NIGHTJAR_SUPABASE_URL", "NIGHTJAR_SUPABASE_ANON_KEY",
-      "NIGHTJAR_GOOGLE_CLIENT_ID", "NIGHTJAR_GOOGLE_CLIENT_SECRET",
-    ] {
+    // No Google credentials pass through here. Nest reads its own per-node
+    // credentials from config.json, and the Drive fallback client is compiled
+    // into the bundled JS by the node's bake-oauth script — the same route the
+    // Docker image takes.
+    for key in ["NIGHTJAR_SUPABASE_URL", "NIGHTJAR_SUPABASE_ANON_KEY"] {
       if let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty {
         env[key] = value
       }

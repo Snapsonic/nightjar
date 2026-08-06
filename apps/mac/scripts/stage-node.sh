@@ -36,6 +36,23 @@ mkdir -p "$OUT/models" "$OUT/node_modules"
 # esbuild's stub defers to a global `require` when it finds one.
 BANNER='import{createRequire as __nj_cr}from"node:module";import{fileURLToPath as __nj_f}from"node:url";import{dirname as __nj_d}from"node:path";const require=__nj_cr(import.meta.url);const __filename=__nj_f(import.meta.url);const __dirname=__nj_d(__filename);'
 
+# The fallback Google OAuth client for Drive backup is baked the same way the
+# Docker image bakes it — by running the node's own bake-oauth script — rather
+# than through a second Mac-only mechanism. One decision, one implementation.
+#
+# This rewrites a tracked source file, so it is restored unconditionally: a
+# failed build must not leave credentials sitting in the working tree.
+#
+# Nest is deliberately not involved. Its credentials are per-node, entered in
+# the UI and stored in config.json, because Google's Device Access programme
+# makes every user register their own project.
+OAUTH_SRC="$REPO/apps/node/src/backup/default-oauth.ts"
+if [ -n "${NIGHTJAR_GOOGLE_CLIENT_ID:-}" ] && [ -n "${NIGHTJAR_GOOGLE_CLIENT_SECRET:-}" ]; then
+  cp "$OAUTH_SRC" "$OAUTH_SRC.orig"
+  trap 'mv -f "$OAUTH_SRC.orig" "$OAUTH_SRC" 2>/dev/null || true' EXIT
+  (cd "$REPO" && node apps/node/scripts/bake-oauth.mjs) | sed 's/^/  /'
+fi
+
 for entry in "src/main.ts:main.js" "src/detect/inference-worker.ts:inference-worker.js"; do
   "$ESBUILD" "$REPO/apps/node/${entry%%:*}" \
     --bundle --platform=node --target=node24 --format=esm \
@@ -43,6 +60,13 @@ for entry in "src/main.ts:main.js" "src/detect/inference-worker.ts:inference-wor
     --banner:js="$BANNER" \
     --outfile="$OUT/${entry##*:}" --log-level=warning
 done
+
+# Credentials are in the bundled JS now; put the source back immediately rather
+# than relying only on the exit trap.
+if [ -f "$OAUTH_SRC.orig" ]; then
+  mv -f "$OAUTH_SRC.orig" "$OAUTH_SRC"
+  trap - EXIT
+fi
 
 # Declare the module type. Without this, Node has nothing next to main.js
 # telling it the file is ESM, so it tries CommonJS, fails, reparses as a module

@@ -63,14 +63,11 @@ PLIST
 # Injected from the environment rather than committed, so a fork builds against
 # its own project by exporting two variables instead of editing a plist.
 #
-# The Google pair is different, and the difference is the whole point of doing
-# this at build time. Nest cameras need their streams continually extended, so
-# a node without those credentials records for a few minutes and then stops. A
-# build for your own machines therefore needs them; a build for strangers must
-# not have them, because anyone can read them back out of the bundle. Nothing
-# is injected unless exported, so each build makes that choice explicitly.
-for key in NIGHTJAR_SUPABASE_URL NIGHTJAR_SUPABASE_ANON_KEY \
-           NIGHTJAR_GOOGLE_CLIENT_ID NIGHTJAR_GOOGLE_CLIENT_SECRET; do
+# The Google pair is NOT injected here. It is baked into the bundled JS by
+# stage-node.sh, using the node's own bake-oauth script — the same path the
+# Docker image uses, so both builds carry the credential the same way instead
+# of drifting into two mechanisms for one decision.
+for key in NIGHTJAR_SUPABASE_URL NIGHTJAR_SUPABASE_ANON_KEY; do
   value="${!key:-}"
   if [ -n "$value" ]; then
     /usr/libexec/PlistBuddy -c "Add :$key string $value" "$CONTENTS/Info.plist" >/dev/null
@@ -81,8 +78,13 @@ if [ -z "${NIGHTJAR_SUPABASE_URL:-}" ]; then
   echo "    no NIGHTJAR_SUPABASE_URL — this build starts with cloud disabled"
 fi
 if [ -n "${NIGHTJAR_GOOGLE_CLIENT_SECRET:-}" ]; then
-  echo "    WARNING: a Google client secret is baked into this build."
-  echo "             Readable by anyone who has the app. Private builds only."
+  # Not a warning about distribution — an official build is *supposed* to carry
+  # this, or "Connect Drive" can never work for someone who never sees a shell.
+  # The thing that actually matters is which client type it is.
+  echo "    Drive fallback OAuth client baked in (see backup/default-oauth.ts)."
+  echo "    This is only safe for a \"TVs and Limited Input devices\" client,"
+  echo "    whose secret Google does not treat as confidential, and which grants"
+  echo "    drive.file alone. Never bake a Web application client here."
 fi
 
 # --- signing -----------------------------------------------------------------

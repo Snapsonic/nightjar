@@ -102,19 +102,25 @@ NIGHTJAR_SUPABASE_URL=… NIGHTJAR_SUPABASE_ANON_KEY=… ./scripts/build.sh
 NIGHTJAR_GOOGLE_CLIENT_ID=… NIGHTJAR_GOOGLE_CLIENT_SECRET=… ./scripts/build.sh
 ```
 
-The Supabase pair is safe to ship: the anon key is designed to sit in clients
-and is governed by row-level security.
+The Supabase pair goes into `Info.plist`; the anon key is designed to sit in
+clients and is governed by row-level security.
 
-**The Google pair is not.** Anyone holding the app can read it back out of the
-bundle. But Nest cameras need their streams continually extended, so a node
-without those credentials records for about five minutes and then stops — which
-means a public build cannot drive Nest cameras, and that is a product problem
-rather than a packaging one. The honest options are: have each user register
-their own Google OAuth client, or move the token exchange behind a server you
-control so the secret never ships. Until one of those exists, a build with Nest
-support is a build you keep. `build.sh` prints a warning when it bakes one.
+The Google pair does **not** go into `Info.plist`. It is compiled into the
+bundled JavaScript by the node's own `bake-oauth` script — the same path the
+Docker image uses, so both builds carry it identically.
 
-## Not done yet
+**Nest is not affected by any of this.** Each node stores its own
+`projectId` / `clientId` / `clientSecret` in `config.json`, entered through the
+UI, because Google's Device Access programme makes every user register their
+own project. A public build drives Nest cameras fine.
 
-- **Per-user Google OAuth**, per the above — the one thing blocking a public
-  build that supports Nest.
+What the Google pair actually enables is the **Google Drive backup** fallback
+client, so someone who never opens a shell can still press "Connect Drive".
+See `apps/node/src/backup/default-oauth.ts` for the reasoning: for a
+**"TVs and Limited Input devices"** client, Google does not treat the secret as
+confidential — precisely because it ships inside distributed binaries — and it
+grants `drive.file` alone. A Web application client must never be baked here.
+
+`bake-oauth` rewrites a tracked source file, so `stage-node.sh` restores it
+immediately after bundling and again from an `EXIT` trap, meaning a failed
+build cannot leave credentials in the working tree.
