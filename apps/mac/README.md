@@ -59,10 +59,37 @@ defaults write ca.nightjar.app autostart -bool false   # don't start services on
 `autostart` matters on a machine that already runs a node the old way: go2rtc's
 ports are fixed at 1984/8554/8555, so two instances fight over them.
 
+## Distributing
+
+`build.sh` defaults to an **ad-hoc** signature: no certificate, no account, no
+team. Enough for the app to spawn its own bundled binaries on this machine,
+and nothing more — Gatekeeper rejects it everywhere else.
+
+For a real build, all three steps are required:
+
+```sh
+NIGHTJAR_SIGN_IDENTITY="Developer ID Application: … (TEAMID)" ./scripts/build.sh
+./scripts/package-dmg.sh
+./scripts/notarize.sh
+```
+
+Signing and notarizing are not the same thing, and skipping the second gives
+you an app that fails *identically* to an unsigned one. `notarize.sh` refuses
+an ad-hoc image up front rather than after the upload and the wait.
+
+Credentials are stored in the keychain once, never in this repo:
+
+```sh
+xcrun notarytool store-credentials nightjar \
+  --apple-id <apple-id> --team-id <TEAMID> --password <app-specific-password>
+```
+
+The hardened runtime that notarization requires would kill Node — V8 cannot
+JIT under it — so `Nightjar.entitlements` carries the two entitlements that
+keep it alive. They are the narrowest that work.
+
 ## Not done yet
 
-- **Signing.** The bundle is ad-hoc signed, which is enough to run locally but
-  not to hand to anyone else. Developer ID + notarization is still needed.
 - **Login item.** The launchd plists it replaces start at login; the app does
   not register itself yet.
 - **Cloud credentials.** `NIGHTJAR_SUPABASE_URL` and `NIGHTJAR_SUPABASE_ANON_KEY`

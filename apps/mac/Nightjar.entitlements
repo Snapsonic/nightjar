@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!--
+    Notarization requires the hardened runtime, and the hardened runtime breaks
+    two things this app depends on. Both entitlements below are the narrowest
+    that make it work; neither is a convenience.
+
+    Node's V8 compiles JavaScript to machine code at runtime. Under the
+    hardened runtime that is refused outright unless the process is entitled to
+    it, and the failure is a hard crash on startup rather than a fallback to an
+    interpreter.
+  -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+
+  <!--
+    V8 also writes to pages it later executes outside the JIT-specific mapping
+    API that allow-jit covers. This is the entitlement Electron and every other
+    embedded-Node app ships for the same reason.
+  -->
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+</dict>
+</plist>

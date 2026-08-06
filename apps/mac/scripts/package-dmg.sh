@@ -1,0 +1,60 @@
+#!/bin/bash
+# Wrap build/Nightjar.app in a distributable disk image.
+#
+# Plain hdiutil rather than create-dmg or a background-image installer: this
+# needs to build on a machine with nothing installed, and the whole point of
+# the app is to stop requiring tools nobody has. A window with an arrow
+# pointing at /Applications can come later if it ever earns its keep.
+#
+# Usage: package-dmg.sh [path-to-.app]
+set -euo pipefail
+
+MAC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP="${1:-$MAC/build/Nightjar.app}"
+[ -d "$APP" ] || { echo "package-dmg: no app at $APP — run scripts/build.sh first" >&2; exit 1; }
+
+VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
+DMG="$MAC/build/Nightjar-$VERSION.dmg"
+STAGE="$MAC/build/dmg-stage"
+
+echo "==> staging"
+rm -rf "$STAGE" "$DMG"
+mkdir -p "$STAGE"
+# -R preserves the signature; a plain cp -r would break it on the nested
+# binaries and the image would ship an app that fails its own verification.
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+
+echo "==> hdiutil"
+hdiutil create \
+  -volname "Nightjar" \
+  -srcfolder "$STAGE" \
+  -ov -format UDZO \
+  "$DMG" >/dev/null
+
+rm -rf "$STAGE"
+
+# Verify what actually landed in the image, not what we think we put there.
+MOUNT="$(mktemp -d)"
+hdiutil attach "$DMG" -mountpoint "$MOUNT" -nobrowse -quiet
+if codesign --verify --deep "$MOUNT/Nightjar.app" 2>/dev/null; then
+  echo "    signature survived the round trip"
+else
+  echo "package-dmg: signature broken inside the image" >&2
+  hdiutil detach "$MOUNT" -quiet; exit 1
+fi
+hdiutil detach "$MOUNT" -quiet
+rmdir "$MOUNT" 2>/dev/null || true
+
+echo "==> $DMG ($(du -h "$DMG" | cut -f1))"
+
+# The app is ad-hoc signed, so Gatekeeper on any other Mac will refuse it with
+# "Apple could not verify Nightjar is free of malware". That is not a flaw in
+# the image — it is the missing Developer ID signature and notarization. Say so
+# here rather than letting it be discovered by whoever opens the DMG.
+if ! codesign -dv "$APP" 2>&1 | grep -q "Authority=Developer ID"; then
+  echo
+  echo "    NOTE: ad-hoc signed. This image is fine for your own machines, but"
+  echo "    Gatekeeper will block it on anyone else's until the app is signed"
+  echo "    with a Developer ID certificate and notarized."
+fi
