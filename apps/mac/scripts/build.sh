@@ -54,6 +54,37 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+# --- cloud configuration -----------------------------------------------------
+# Without these the node logs "cloud link disabled" and a fresh install can
+# never pair, which makes the app look broken rather than unconfigured. Both
+# values are publishable — the anon key is designed to ship in clients and is
+# governed by row-level security, not by being secret.
+#
+# Injected from the environment rather than committed, so a fork builds against
+# its own project by exporting two variables instead of editing a plist.
+#
+# The Google pair is different, and the difference is the whole point of doing
+# this at build time. Nest cameras need their streams continually extended, so
+# a node without those credentials records for a few minutes and then stops. A
+# build for your own machines therefore needs them; a build for strangers must
+# not have them, because anyone can read them back out of the bundle. Nothing
+# is injected unless exported, so each build makes that choice explicitly.
+for key in NIGHTJAR_SUPABASE_URL NIGHTJAR_SUPABASE_ANON_KEY \
+           NIGHTJAR_GOOGLE_CLIENT_ID NIGHTJAR_GOOGLE_CLIENT_SECRET; do
+  value="${!key:-}"
+  if [ -n "$value" ]; then
+    /usr/libexec/PlistBuddy -c "Add :$key string $value" "$CONTENTS/Info.plist" >/dev/null
+    echo "    baked $key"
+  fi
+done
+if [ -z "${NIGHTJAR_SUPABASE_URL:-}" ]; then
+  echo "    no NIGHTJAR_SUPABASE_URL — this build starts with cloud disabled"
+fi
+if [ -n "${NIGHTJAR_GOOGLE_CLIENT_SECRET:-}" ]; then
+  echo "    WARNING: a Google client secret is baked into this build."
+  echo "             Readable by anyone who has the app. Private builds only."
+fi
+
 # --- signing -----------------------------------------------------------------
 # Default is ad-hoc: no certificate, no account, no team. That is enough for
 # macOS to let the app spawn its own bundled binaries locally, and nothing

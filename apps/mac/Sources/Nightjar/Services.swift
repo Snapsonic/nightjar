@@ -42,10 +42,21 @@ enum Services {
       // node when the host's timezone changes.
       "TZ": TimeZone.current.identifier,
     ]
-    // Publishable cloud settings, baked at build time when present. The Google
-    // client secret is deliberately NOT among these: it cannot be meaningfully
-    // kept inside a distributed .app, so it stays out of one.
-    for key in ["NIGHTJAR_SUPABASE_URL", "NIGHTJAR_SUPABASE_ANON_KEY"] {
+    // Settings baked into Info.plist at build time, if the builder chose to.
+    //
+    // The Supabase pair is publishable by design — the anon key is meant to
+    // ship in clients and is governed by row-level security.
+    //
+    // The Google pair is NOT, and it is listed here as a mechanism rather than
+    // a recommendation. Nest cameras stop recording within minutes without it,
+    // because their streams must be continually extended, so a build for your
+    // own machines needs it present. A build handed to strangers must not have
+    // it: anyone can read it back out of the bundle. build.sh injects only what
+    // is exported, so the choice is made per build rather than in the source.
+    for key in [
+      "NIGHTJAR_SUPABASE_URL", "NIGHTJAR_SUPABASE_ANON_KEY",
+      "NIGHTJAR_GOOGLE_CLIENT_ID", "NIGHTJAR_GOOGLE_CLIENT_SECRET",
+    ] {
       if let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty {
         env[key] = value
       }
@@ -85,6 +96,9 @@ enum Services {
         // The detection model is the one path that used to resolve relative to
         // the TypeScript source; inside the bundle there is no source tree.
         "NIGHTJAR_MODEL_DIR": models.path,
+        // Same story as the model: resolved relative to source in a checkout,
+        // which lands outside the bundle once packaged.
+        "NIGHTJAR_UI_DIR": Bundle.main.resourceURL!.appendingPathComponent("node/ui").path,
       ]),
       logFile: Paths.nodeLog
     )

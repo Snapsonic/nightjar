@@ -108,7 +108,12 @@ export async function startApiServer(deps: ApiDeps): Promise<FastifyInstance> {
   });
 
   await app.register(fastifyStatic, {
-    root: fileURLToPath(new URL("../../ui", import.meta.url)),
+    // Overridable for the same reason as the detection model: bundled into an
+    // app, this file is no longer two directories below a checkout, and the
+    // relative path silently resolves outside the bundle — the API answers
+    // fine and every page 404s.
+    root:
+      process.env.NIGHTJAR_UI_DIR ?? fileURLToPath(new URL("../../ui", import.meta.url)),
   });
 
   app.get("/api/status", async () => {

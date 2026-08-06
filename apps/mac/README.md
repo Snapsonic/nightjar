@@ -88,12 +88,33 @@ The hardened runtime that notarization requires would kill Node — V8 cannot
 JIT under it — so `Nightjar.entitlements` carries the two entitlements that
 keep it alive. They are the narrowest that work.
 
+## Credentials, and the two kinds of build
+
+`build.sh` bakes into `Info.plist` only what you export, which makes the
+difference between a build for your own machines and a build for other people
+an explicit choice rather than an accident.
+
+```sh
+# public build — cloud pairing works, no secrets in the bundle
+NIGHTJAR_SUPABASE_URL=… NIGHTJAR_SUPABASE_ANON_KEY=… ./scripts/build.sh
+
+# private build — adds Nest support, must not be distributed
+NIGHTJAR_GOOGLE_CLIENT_ID=… NIGHTJAR_GOOGLE_CLIENT_SECRET=… ./scripts/build.sh
+```
+
+The Supabase pair is safe to ship: the anon key is designed to sit in clients
+and is governed by row-level security.
+
+**The Google pair is not.** Anyone holding the app can read it back out of the
+bundle. But Nest cameras need their streams continually extended, so a node
+without those credentials records for about five minutes and then stops — which
+means a public build cannot drive Nest cameras, and that is a product problem
+rather than a packaging one. The honest options are: have each user register
+their own Google OAuth client, or move the token exchange behind a server you
+control so the secret never ships. Until one of those exists, a build with Nest
+support is a build you keep. `build.sh` prints a warning when it bakes one.
+
 ## Not done yet
 
-- **Login item.** The launchd plists it replaces start at login; the app does
-  not register itself yet.
-- **Cloud credentials.** `NIGHTJAR_SUPABASE_URL` and `NIGHTJAR_SUPABASE_ANON_KEY`
-  are read from `Info.plist` if present but nothing injects them yet.
-  `NIGHTJAR_GOOGLE_CLIENT_SECRET` is deliberately excluded — it cannot be kept
-  secret inside a distributed `.app`, so it needs a different answer rather than
-  being copied along.
+- **Per-user Google OAuth**, per the above — the one thing blocking a public
+  build that supports Nest.

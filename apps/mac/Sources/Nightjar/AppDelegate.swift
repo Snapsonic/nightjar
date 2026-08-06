@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 /// Menu bar interface: what is running, and the few things worth doing to it.
 ///
@@ -75,6 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     menu.addItem(item("Open Nightjar", #selector(openUI)))
     menu.addItem(item("Reveal Logs", #selector(revealLogs)))
     menu.addItem(.separator())
+    let login = item(LoginItem.summary, #selector(toggleLoginItem))
+    login.state = LoginItem.isEnabled ? .on : .off
+    menu.addItem(login)
     menu.addItem(item(allRunning || anyBackingOff ? "Stop" : "Start",
                       allRunning || anyBackingOff ? #selector(stopAll) : #selector(startAll)))
     menu.addItem(item("Quit Nightjar", #selector(NSApplication.terminate(_:)), key: "q"))
@@ -121,6 +125,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc private func revealLogs() {
     NSWorkspace.shared.selectFile(Paths.nodeLog.path, inFileViewerRootedAtPath: Paths.logs.path)
+  }
+
+  @objc private func toggleLoginItem() {
+    // requiresApproval cannot be cleared programmatically — the switch lives in
+    // System Settings and only the user can flip it, so send them there rather
+    // than silently doing nothing.
+    if SMAppService.mainApp.status == .requiresApproval {
+      LoginItem.openSystemSettings()
+      return
+    }
+    if let problem = LoginItem.setEnabled(!LoginItem.isEnabled) {
+      let alert = NSAlert()
+      alert.messageText = "Could not change Open at Login"
+      alert.informativeText = problem
+      alert.runModal()
+    }
+    refresh()
   }
 
   @objc private func startAll() {

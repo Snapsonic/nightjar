@@ -130,6 +130,11 @@ rm -rf "$OUT/node_modules/prebuild-install"
 # --- 3. the detection model --------------------------------------------------
 # Gitignored and 35MB, so it is fetched rather than committed; a build machine
 # that has never run the node will not have it.
+# --- 4. the local UI --------------------------------------------------------
+# The dashboard the node serves on :8080. Without it the API answers and every
+# page 404s, which reads as a broken install rather than a missing directory.
+cp -R "$REPO/apps/node/ui" "$OUT/ui"
+
 MODEL="$REPO/apps/node/models/yolox_s.onnx"
 [ -f "$MODEL" ] || { echo "stage-node: missing $MODEL — run pnpm --filter @nightjar/node fetch-model" >&2; exit 1; }
 cp "$MODEL" "$OUT/models/"
