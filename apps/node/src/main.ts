@@ -46,6 +46,10 @@ async function main(): Promise<void> {
   const store = new ConfigStore(log.child("config"));
   const identity = new IdentityStore(log.child("identity"));
   const db = new NodeDb();
+  // Both storage locations, once, at startup. They come from different places
+  // — the database from DB_DIR, recordings from config — and a node quietly
+  // indexing into the wrong database looks identical to one that is fine.
+  log.info(`database ${db.directory} · recordings ${store.get().paths.recordings}`);
 
   // Nest camera bridge (Google SDM) — supplies the params go2rtc's `nest:`
   // source lines need; re-renders go2rtc.yaml on connect/disconnect.

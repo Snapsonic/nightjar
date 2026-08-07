@@ -66,10 +66,28 @@ export const NodeConfig = z.object({
       apiUrl: z.string().url().default("http://127.0.0.1:1984"),
     })
     .default({}),
+  /**
+   * Only `recordings` lives here, deliberately.
+   *
+   * There used to be a `db` alongside it. Nothing ever read it: the database
+   * location comes from DB_DIR, decided by whoever launches the process, while
+   * this file is written by the process itself. So config.json advertised a
+   * database path that was inert, and a reader comparing it against reality
+   * would conclude the node was using a database it was not — which is exactly
+   * what happened while packaging the Mac app.
+   *
+   * Zod strips the stale key from existing configs on load, so the field
+   * disappears the next time one is written. It is not honoured on the way
+   * out either: making it authoritative now would silently relocate the
+   * database of any deployment whose leftover value disagreed with DB_DIR.
+   *
+   * The split is also the right one. Where video is stored is a user choice
+   * that changes on a running system; where the node's own state lives is a
+   * property of the deployment, fixed before the config is even read.
+   */
   paths: z
     .object({
       recordings: z.string().default("/recordings"),
-      db: z.string().default("/db"),
     })
     .default({}),
 });

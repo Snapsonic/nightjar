@@ -57,12 +57,22 @@ export interface EventRow {
  * Local SQLite state at ${DB_DIR}/nightjar.db (default /db).
  * Holds the recording segment index, a local mirror of events, and the
  * clip upload queue. Migration-on-open via PRAGMA user_version.
+ *
+ * DB_DIR is the only thing that decides this. config.json has no say — it
+ * used to carry a `paths.db` that looked authoritative and was read by
+ * nothing, which cost real debugging time when the two disagreed.
  */
 export class NodeDb {
   readonly db: Database.Database;
   private onDiskFull: (() => void) | null = null;
 
+  /** Where this instance actually opened its database. Logged at startup so a
+   *  node that is indexing somewhere unexpected says so instead of being
+   *  inferred from a config file that does not control it. */
+  readonly directory: string;
+
   constructor(dbDir: string = process.env.DB_DIR ?? "/db") {
+    this.directory = dbDir;
     mkdirSync(dbDir, { recursive: true });
     this.db = new Database(path.join(dbDir, "nightjar.db"));
     this.db.pragma("journal_mode = WAL");
