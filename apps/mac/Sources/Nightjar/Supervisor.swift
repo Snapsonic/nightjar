@@ -33,6 +33,8 @@ final class Supervisor {
   private let logFile: URL
 
   private var process: Process?
+  private var outputPipe: Pipe?
+  private let log: LogWriter
   private var stopping = false
   private var backoff: TimeInterval = 1
   private let backoffCap: TimeInterval = 30
@@ -58,6 +60,7 @@ final class Supervisor {
     self.arguments = arguments
     self.environment = environment
     self.logFile = logFile
+    self.log = LogWriter(url: logFile)
   }
 
   func start() {
@@ -84,14 +87,25 @@ final class Supervisor {
     process.arguments = arguments
     process.environment = environment
 
-    if !FileManager.default.fileExists(atPath: logFile.path) {
-      FileManager.default.createFile(atPath: logFile.path, contents: nil)
+    // Output goes through a pipe rather than straight to the file, so the log
+    // can actually be rotated — see LogWriter. Both streams share one pipe
+    // because they share one file, and interleaving them keeps a warning next
+    // to the line that caused it.
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+    let writer = self.log
+    pipe.fileHandleForReading.readabilityHandler = { handle in
+      let data = handle.availableData
+      // Empty read means EOF: the child is gone, so stop listening rather than
+      // spinning on a dead descriptor.
+      if data.isEmpty {
+        handle.readabilityHandler = nil
+        return
+      }
+      writer.write(data)
     }
-    if let handle = try? FileHandle(forWritingTo: logFile) {
-      _ = try? handle.seekToEnd()
-      process.standardOutput = handle
-      process.standardError = handle
-    }
+    self.outputPipe = pipe
 
     // Runs on an arbitrary thread. Capture only the exit status, which is
     // Sendable, and hop to the main actor rather than carrying the Process.
@@ -112,6 +126,11 @@ final class Supervisor {
   }
 
   private func childExited(status code: Int32) {
+    // Release the reader before the next spawn installs its own, otherwise
+    // each restart leaves a handler behind on a descriptor nobody closes.
+    outputPipe?.fileHandleForReading.readabilityHandler = nil
+    outputPipe = nil
+
     if stopping {
       state = .stopped
       return
