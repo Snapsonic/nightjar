@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var statusItem: NSStatusItem?
   private var go2rtc: Supervisor?
   private var node: Supervisor?
+  private let backup = BackupService()
+  private var sigtermSource: DispatchSourceSignal?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     do {
@@ -33,12 +35,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       service.onStateChange = { [weak self] _ in self?.refresh() }
     }
 
+    // Clear leftovers from a run that did not exit cleanly, before the
+    // supervisors try to bind the ports those leftovers are still holding.
+    if let resources = Bundle.main.resourceURL {
+      let reaped = Orphans.reap(binariesUnder: resources) { NSLog("Nightjar: %@", $0) }
+      if reaped > 0 { NSLog("Nightjar: reaped %d orphaned child process(es)", reaped) }
+    }
+
+    // A plain `kill` — or anything that terminates the app without the normal
+    // quit path — would otherwise orphan the children rather than stopping
+    // them. SIGKILL still cannot be caught; that is what the reaper above is
+    // for.
+    signal(SIGTERM, SIG_IGN)
+    let sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    sigterm.setEventHandler { NSApp.terminate(nil) }
+    sigterm.resume()
+    self.sigtermSource = sigterm
+
     if Services.autostart {
       // go2rtc first: the node writes its config and then asks it to reload,
       // and that request simply fails if nothing is listening yet.
       go2rtc.start()
       node.start()
     }
+    backup.start()
     refresh()
   }
 
@@ -63,9 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let allRunning = !states.isEmpty && states.allSatisfy { if case .running = $0 { return true } else { return false } }
     let anyBackingOff = states.contains { if case .backingOff = $0 { return true } else { return false } }
 
-    let symbol: String =
-      anyBackingOff ? "exclamationmark.triangle.fill" : (allRunning ? "video.fill" : "video.slash.fill")
-    statusItem?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Nightjar")
+    // The mark itself, rather than a generic camera glyph — dimmed when
+    // nothing is recording, badged when something is failing and retrying.
+    statusItem?.button?.image = NightjarIcon.image(
+      alpha: allRunning ? 1 : 0.35, badge: anyBackingOff)
+    statusItem?.button?.toolTip =
+      allRunning ? "Nightjar — recording" : anyBackingOff ? "Nightjar — restarting" : "Nightjar — stopped"
 
     let menu = NSMenu()
     menu.addItem(header(allRunning ? "Recording" : anyBackingOff ? "Restarting" : "Stopped"))
@@ -75,6 +98,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     menu.addItem(.separator())
     menu.addItem(item("Open Nightjar", #selector(openUI)))
     menu.addItem(item("Reveal Logs", #selector(revealLogs)))
+    menu.addItem(.separator())
+    menu.addItem(header(backup.lastResult.map { "Backup — \($0)" } ?? "Backup — daily at 03:20"))
+    menu.addItem(item("Back Up Config Now", #selector(backUpNow)))
     menu.addItem(.separator())
     let login = item(LoginItem.summary, #selector(toggleLoginItem))
     login.state = LoginItem.isEnabled ? .on : .off
@@ -125,6 +151,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc private func revealLogs() {
     NSWorkspace.shared.selectFile(Paths.nodeLog.path, inFileViewerRootedAtPath: Paths.logs.path)
+  }
+
+  @objc private func backUpNow() {
+    Task { await backUpNowAsync() }
+  }
+
+  private func backUpNowAsync() async {
+    let result = await backup.run()
+    refresh()
+    // Surfaced rather than logged only: the usual reason this fails is macOS
+    // refusing the app access to the Drive folder, which is invisible unless
+    // somebody says so.
+    if result.hasPrefix("ERROR") || result.hasPrefix("skip") {
+      let alert = NSAlert()
+      alert.messageText = "Backup did not complete"
+      alert.informativeText =
+        result + "\n\nIf this mentions permission, grant Nightjar Full Disk Access in "
+        + "System Settings › Privacy & Security."
+      alert.alertStyle = .warning
+      alert.runModal()
+    }
   }
 
   @objc private func toggleLoginItem() {
