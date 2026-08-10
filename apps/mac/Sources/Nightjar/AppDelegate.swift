@@ -96,7 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       menu.addItem(status(service))
     }
     menu.addItem(.separator())
-    menu.addItem(item("Open Nightjar", #selector(openUI)))
+    // Two distinct applications, so name them rather than making the user
+    // discover which one "Open Nightjar" meant.
+    menu.addItem(item("Open Dashboard", #selector(openDashboard)))
+    menu.addItem(item("Open This Node (\(Services.port))", #selector(openUI)))
     menu.addItem(item("Reveal Logs", #selector(revealLogs)))
     menu.addItem(.separator())
     menu.addItem(header(backup.lastResult.map { "Backup — \($0)" } ?? "Backup — daily at 03:20"))
@@ -148,6 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   // MARK: - Actions
 
   @objc private func openUI() { NSWorkspace.shared.open(Services.localURL) }
+
+  @objc private func openDashboard() { NSWorkspace.shared.open(Services.dashboardURL) }
 
   @objc private func revealLogs() {
     NSWorkspace.shared.selectFile(Paths.nodeLog.path, inFileViewerRootedAtPath: Paths.logs.path)

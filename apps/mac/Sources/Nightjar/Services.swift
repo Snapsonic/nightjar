@@ -15,7 +15,24 @@ enum Services {
     return stored > 0 ? stored : 8080
   }
 
+  /// The node's own admin page, served on the LAN by the node itself: cameras,
+  /// pairing code, recent events, backup status. Works with no internet and no
+  /// account, and is the only place some setup can be done.
   static var localURL: URL { URL(string: "http://127.0.0.1:\(port)")! }
+
+  /// The cloud dashboard — live view, event history, sharing. A different
+  /// application (apps/web) from the node's admin page, which is why the menu
+  /// names both rather than offering one ambiguous "Open Nightjar".
+  ///
+  /// Overridable for anyone self-hosting the dashboard:
+  ///   defaults write ca.nightjar.app dashboardURL https://…
+  static var dashboardURL: URL {
+    if let custom = UserDefaults.standard.string(forKey: "dashboardURL"),
+      let url = URL(string: custom) {
+      return url
+    }
+    return URL(string: "https://app.nightjar.ca")!
+  }
 
   /// Whether to bring the services up on launch. Normally yes — an NVR that
   /// waits to be told to record is not doing its job. It is settable because
