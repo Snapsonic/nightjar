@@ -87,14 +87,21 @@ function toPublic(
 ) {
   // Recording cameras report real capture liveness (segments actually landing
   // in the index); others keep the go2rtc-config heuristic.
+  const lastSegmentAt = recorder.lastSegmentAt(camera.id);
   const online =
     camera.enabled && camera.record
-      ? isCaptureLive(recorder.lastSegmentAt(camera.id), Date.now())
+      ? isCaptureLive(lastSegmentAt, Date.now())
       : streams !== null && go2rtcStreamName(camera.id) in streams;
   return {
     ...CameraPublic.parse(camera),
     hasSubstream: camera.rtspSubUrl !== undefined,
     online,
+    // `online` collapses to a boolean, which cannot tell "stopped a minute
+    // ago" from "stopped yesterday". A camera here was dark for 29 hours and
+    // looked identical to one that had blipped — that is the failure this
+    // deployment keeps having, so expose the instant and let callers decide
+    // what counts as alarming. Null when nothing has ever been recorded.
+    lastSegmentAt,
   };
 }
 

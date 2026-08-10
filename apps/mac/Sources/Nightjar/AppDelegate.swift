@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var go2rtc: Supervisor?
   private var node: Supervisor?
   private let backup = BackupService()
+  private let status = NodeStatus()
   private var sigtermSource: DispatchSourceSignal?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -59,6 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       node.start()
     }
     backup.start()
+    status.onChange = { [weak self] in self?.refresh() }
+    status.start()
     refresh()
   }
 
@@ -83,15 +86,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let allRunning = !states.isEmpty && states.allSatisfy { if case .running = $0 { return true } else { return false } }
     let anyBackingOff = states.contains { if case .backingOff = $0 { return true } else { return false } }
 
-    // The mark itself, rather than a generic camera glyph — dimmed when
-    // nothing is recording, badged when something is failing and retrying.
-    statusItem?.button?.image = NightjarIcon.image(
-      alpha: allRunning ? 1 : 0.35, badge: anyBackingOff)
-    statusItem?.button?.toolTip =
-      allRunning ? "Nightjar — recording" : anyBackingOff ? "Nightjar — restarting" : "Nightjar — stopped"
+    // A stale camera badges the icon exactly like a crashing service, because
+    // to the person who needs to know, they are the same problem: something is
+    // not being recorded. Processes running is not the claim worth making.
+    let stale = status.stale
+    let badge = anyBackingOff || !stale.isEmpty
+    statusItem?.button?.image = NightjarIcon.image(alpha: allRunning ? 1 : 0.35, badge: badge)
+
+    let summary: String
+    if !allRunning {
+      summary = anyBackingOff ? "Restarting" : "Stopped"
+    } else if stale.isEmpty {
+      summary = status.reachable
+        ? "Recording · \(status.cameras.filter { $0.enabled && $0.record }.count) cameras"
+        : "Recording"
+    } else {
+      summary = stale.count == 1
+        ? "1 camera not recording" : "\(stale.count) cameras not recording"
+    }
+    statusItem?.button?.toolTip = "Nightjar — \(summary)"
 
     let menu = NSMenu()
-    menu.addItem(header(allRunning ? "Recording" : anyBackingOff ? "Restarting" : "Stopped"))
+    menu.addItem(header(summary))
+
+    // Cameras first: they are the reason the app exists, and the services
+    // below are only interesting when a camera is not working.
+    if status.reachable && !status.cameras.isEmpty {
+      menu.addItem(.separator())
+      for camera in status.cameras.sorted(by: { ($0.staleness ?? -1) > ($1.staleness ?? -1) }) {
+        menu.addItem(cameraItem(camera))
+      }
+    }
+
+    menu.addItem(.separator())
     for service in [go2rtc, node].compactMap({ $0 }) {
       menu.addItem(status(service))
     }
@@ -112,6 +139,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       allRunning || anyBackingOff ? #selector(stopAll) : #selector(startAll)))
     menu.addItem(item("Quit Nightjar", #selector(NSApplication.terminate(_:)), key: "q"))
     statusItem?.menu = menu
+  }
+
+  /// One camera, and how long since it last recorded.
+  ///
+  /// The duration is the point. "Nest Cam — offline" is what the old boolean
+  /// could say, and it reads the same whether the camera blipped a minute ago
+  /// or died yesterday morning; "no recording for 1d 5h" cannot be misread.
+  private func cameraItem(_ camera: NodeStatus.Camera) -> NSMenuItem {
+    let detail: String
+    if !camera.enabled {
+      detail = "disabled"
+    } else if !camera.record {
+      detail = "live only"
+    } else if let stale = camera.staleness, stale > NodeStatus.staleAfter {
+      let ago = stale.isInfinite ? "ever" : (Self.duration.string(from: stale) ?? "a while")
+      detail = stale.isInfinite ? "no recording ever" : "no recording for \(ago)"
+    } else {
+      detail = "recording"
+    }
+
+    let item = NSMenuItem(title: "\(camera.name) — \(detail)", action: nil, keyEquivalent: "")
+    item.isEnabled = false
+    let alarming = camera.enabled && camera.record
+      && (camera.staleness ?? 0) > NodeStatus.staleAfter
+    if alarming {
+      item.attributedTitle = NSAttributedString(
+        string: item.title,
+        attributes: [.foregroundColor: NSColor.systemRed])
+    }
+    return item
   }
 
   private func status(_ service: Supervisor) -> NSMenuItem {
