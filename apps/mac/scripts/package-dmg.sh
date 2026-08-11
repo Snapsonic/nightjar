@@ -34,6 +34,22 @@ hdiutil create \
 
 rm -rf "$STAGE"
 
+# Sign the image itself, not just the app inside it.
+#
+# Gatekeeper's decision that matters is made on the app after it is dragged
+# out, and that passes either way. But an unsigned image is assessed as
+# "rejected — no usable signature" in its own right, which is what anyone
+# checking the download before opening it will see, and it leaves the image
+# free to be modified after notarization without detection.
+#
+# Uses the same identity the app was signed with, so there is nothing extra to
+# configure; skipped for ad-hoc builds, where it would add nothing.
+APP_IDENTITY="$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application:.*\)$/\1/p' | head -1)"
+if [ -n "$APP_IDENTITY" ]; then
+  echo "==> codesign the image ($APP_IDENTITY)"
+  codesign --force --sign "$APP_IDENTITY" --timestamp "$DMG"
+fi
+
 # Verify what actually landed in the image, not what we think we put there.
 MOUNT="$(mktemp -d)"
 hdiutil attach "$DMG" -mountpoint "$MOUNT" -nobrowse -quiet
