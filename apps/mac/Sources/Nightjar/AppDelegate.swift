@@ -16,6 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var sigtermSource: DispatchSourceSignal?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    // Decided before anything starts: the node writes config.json within a
+    // second, and this is keyed off that file not existing yet.
+    let wasFirstLaunch = FirstRun.capture()
+
     do {
       try Paths.ensureDirectories()
     } catch {
@@ -63,6 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     status.onChange = { [weak self] in self?.refresh() }
     status.start()
     refresh()
+
+    // After the menu bar exists, so the alert points at something the user can
+    // already see.
+    FirstRun.present(ifFirstLaunch: wasFirstLaunch)
   }
 
   /// Stop the children before the app goes away. Without this they are
