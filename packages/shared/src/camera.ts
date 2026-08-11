@@ -113,6 +113,20 @@ export const NestCameraSource = z.object({
    *  source defaults to WebRTC, so RTSP-generation cameras MUST carry this —
    *  omitting it makes go2rtc call GenerateWebRtcStream and Google 400s. */
   protocols: z.array(z.string()).default([]),
+  /**
+   * The Nest name this camera's own name was last taken from.
+   *
+   * Renaming a camera in the Google Home app should reach Nightjar — otherwise
+   * a camera named at setup keeps that name forever, and a deployment where
+   * every camera has been renamed to match its location reads as a list of
+   * stale guesses.
+   *
+   * Storing what we last adopted, rather than just copying on every probe, is
+   * what lets both renames coexist: Nest is followed when *it* changes, and a
+   * name set locally survives until then instead of being reverted every
+   * fifteen minutes.
+   */
+  syncedName: z.string().optional(),
 });
 export type NestCameraSource = z.infer<typeof NestCameraSource>;
 

@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { CameraCapabilities } from "@nightjar/shared";
 import { configDir, type ConfigStore } from "../config/store.js";
+import { applyNestNames } from "./names.js";
 import { Emitter } from "../emitter.js";
 import type { Logger } from "../log.js";
 
@@ -200,6 +201,11 @@ export class NestBridge {
    */
   startProbe(): void {
     if (this.probeTimer) return;
+    // Probe once now, not only after the first interval. Waiting fifteen
+    // minutes to notice a revoked grant is bad enough; since the probe also
+    // carries camera names in from Home, it meant a restart showed stale names
+    // for a quarter of an hour with nothing to say why.
+    void this.probe();
     this.probeTimer = setInterval(() => void this.probe(), PROBE_INTERVAL_MS);
     this.probeTimer.unref();
   }
@@ -214,7 +220,8 @@ export class NestBridge {
   private async probe(): Promise<void> {
     if (!this.token || !this.credentials()) return;
     try {
-      await this.listDevices(true); // cache bypass — must hit the SDM API
+      const devices = await this.listDevices(true); // cache bypass — must hit the SDM API
+      this.syncNames(devices.devices);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (message.includes("invalid_grant")) {
@@ -223,6 +230,35 @@ export class NestBridge {
       } else {
         this.log.warn(`nest token probe failed: ${message}`);
       }
+    }
+  }
+
+  /**
+   * Take camera names from the Google Home app.
+   *
+   * Renaming a camera in Home used to reach nothing: the name was fixed when
+   * the camera was added, so a deployment whose cameras had all been renamed
+   * to match their locations still listed the names they were guessed at
+   * setup. Nest is the natural owner of that name — it is where someone
+   * renames a camera when they move it.
+   *
+   * See names.ts for why this follows changes rather than copying every probe.
+   */
+  private syncNames(devices: readonly NestDevice[]): void {
+    const config = this.deps.store.get();
+    const { cameras, changes } = applyNestNames(
+      config.cameras,
+      devices.map((d) => ({ deviceId: d.deviceId, name: d.name })),
+    );
+    if (cameras === config.cameras) return;
+    // Compare by identity: applyNestNames returns the same array when nothing
+    // moved, so an unchanged probe never rewrites config.json.
+    const moved = cameras.some((camera, i) => camera !== config.cameras[i]);
+    if (!moved) return;
+
+    this.deps.store.update({ cameras });
+    for (const change of changes) {
+      this.log.info(`camera renamed from Nest: "${change.from}" -> "${change.to}"`);
     }
   }
 
