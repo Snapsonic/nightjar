@@ -62,6 +62,13 @@ export function describeCaptureFailure(tail: string, persistent = false): string
   if (/Invalid data found when processing input/i.test(tail)) {
     return "stream produced no usable video (upstream reconnecting)";
   }
+  // The restream answered but offered no usable video track, so the segment
+  // muxer had nothing to write a header from. Seen while a camera was
+  // reconnecting after being physically moved: go2rtc had a producer but no
+  // media yet, and every retry hit the same half-open stream.
+  if (/Could not write header|incorrect codec parameters/i.test(tail)) {
+    return "the stream carried no video track yet — the camera is still connecting";
+  }
   if (/Connection refused/i.test(tail)) {
     return "nothing is serving the local restream — go2rtc may be down or restarting";
   }

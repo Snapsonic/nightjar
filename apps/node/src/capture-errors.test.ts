@@ -38,6 +38,16 @@ describe("describeCaptureFailure", () => {
     assert.match(cause, /reconnecting/);
   });
 
+  it("explains a header failure as a stream with no video track yet", () => {
+    // Seen while a camera reconnected after being moved: go2rtc had a
+    // producer but no media, so ffmpeg had nothing to build a header from.
+    const cause = describeCaptureFailure(
+      "[out#0/segment @ 0x600002180000] Could not write header (incorrect codec parameters ?): Invalid argument",
+    );
+    assert.ok(cause);
+    assert.match(cause, /no video track yet|still connecting/);
+  });
+
   it("points at go2rtc for a refused local connection", () => {
     const cause = describeCaptureFailure("Error opening input files: Connection refused");
     assert.ok(cause);
