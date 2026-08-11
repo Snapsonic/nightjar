@@ -16,7 +16,7 @@ import { jitterMs, SPAWN_STAGGER_MS, StreamBreaker, StreamStartGate } from "../b
 import { captureMainUrl } from "../cameras/streams.js";
 import type { ConfigStore } from "../config/store.js";
 import type { NodeDb, SegmentRow } from "../db.js";
-import { rtspInputArgs } from "../ffmpeg.js";
+import { captureExitMessage, rtspInputArgs } from "../ffmpeg.js";
 import type { Logger } from "../log.js";
 
 const execFileAsync = promisify(execFile);
@@ -446,8 +446,18 @@ export class Recorder {
       // this stream at all — the stale-token case, which never self-heals.
       rec.notFoundStreak = isStreamMissingTail(tail) ? rec.notFoundStreak + 1 : 0;
       this.log.warn(
-        `ffmpeg for camera ${rec.camera.id} exited (code=${code} signal=${signal})` +
-          `${tail ? ` — ${tail}` : ""} — restarting in ${Math.round(delayMs / 1000)}s`,
+        captureExitMessage({
+          what: "recording",
+          cameraId: rec.camera.id,
+          cameraName: rec.camera.name,
+          code,
+          signal,
+          tail,
+          delayMs,
+          // Streak was just incremented above; 2+ is the same threshold
+          // streamMissing() uses to decide a stream is genuinely gone.
+          persistent: rec.notFoundStreak >= 2,
+        }),
       );
       rec.restartTimer = setTimeout(() => {
         rec.restartTimer = null;

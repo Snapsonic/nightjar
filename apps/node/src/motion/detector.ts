@@ -3,7 +3,7 @@ import type { CameraConfig } from "@nightjar/shared";
 import { jitterMs, SPAWN_STAGGER_MS, StreamBreaker, StreamStartGate } from "../backoff.js";
 import { captureSubUrl } from "../cameras/streams.js";
 import { Emitter } from "../emitter.js";
-import { rtspInputArgs } from "../ffmpeg.js";
+import { captureExitMessage, rtspInputArgs } from "../ffmpeg.js";
 import type { ConfigStore } from "../config/store.js";
 import type { Logger } from "../log.js";
 import { buildZoneMasks, diffFrame, topZoneId, type ZoneMasks } from "./zones.js";
@@ -271,8 +271,15 @@ export class MotionDetector {
       const delayMs = Math.max(jitterMs(cam.backoffMs), this.breaker.waitMs());
       const tail = cam.stderrTail.trim().split("\n").pop() ?? "";
       this.log.warn(
-        `motion ffmpeg for camera ${cam.camera.id} exited (code=${code} signal=${signal})` +
-          `${tail ? ` — ${tail}` : ""} — restarting in ${Math.round(delayMs / 1000)}s`,
+        captureExitMessage({
+          what: "motion detection",
+          cameraId: cam.camera.id,
+          cameraName: cam.camera.name,
+          code,
+          signal,
+          tail,
+          delayMs,
+        }),
       );
       cam.restartTimer = setTimeout(() => {
         cam.restartTimer = null;
