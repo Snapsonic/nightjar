@@ -15,7 +15,7 @@ That runs three steps, each usable on its own:
 
 | script | what it does |
 | --- | --- |
-| `fetch-runtime.sh` | downloads `node`, `ffmpeg`, `ffprobe`, `go2rtc` and checks each against a pinned sha256 |
+| `fetch-runtime.sh` | downloads `node`, `ffmpeg`, `ffprobe`, `go2rtc` per `runtime.json` and verifies each sha256 |
 | `stage-node.sh` | bundles `apps/node` to plain JS and stages its native modules + the detection model |
 | `build.sh` | `swift build`, assembles the `.app`, ad-hoc signs it |
 
@@ -33,6 +33,16 @@ being true.
 Two of the three sources publish no signature, so the sha256 pins are the trust
 boundary: if an upstream file is swapped, the build stops rather than shipping
 it. Repinning is meant to be a deliberate act.
+
+The pins live in **`runtime.json`** — url, version, sha256, what to extract —
+so changing what the app ships is a reviewable one-line diff rather than an
+edit buried in shell. `fetch-runtime.sh` is only the mechanism that reads it.
+
+These cannot be ordinary package dependencies. SwiftPM's `binaryTarget` accepts
+only XCFrameworks, and the npm packages that look like the answer
+(`ffmpeg-static`, `node`) ship a wrapper that downloads the real binary at
+install time — so a lockfile would attest to a 48KB wrapper, not to the 50MB
+executable it fetches. Pinning the artifact hash is the stronger guarantee.
 
 ## Layout
 
