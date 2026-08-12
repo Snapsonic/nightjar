@@ -10,6 +10,13 @@
 set -euo pipefail
 
 MAC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$MAC/../.." && pwd)"
+
+# The version comes from the workspace package.json, which is the one place it
+# was already declared. It used to be repeated in Info.plist and in the node's
+# main.ts, and an appcast that disagrees with the running app is how an update
+# loop starts: Sparkle offers a version the app already is, forever.
+VERSION="$(python3 -c 'import json;print(json.load(open("'"$REPO"'/package.json"))["version"])')"
 CONFIG="${1:-release}"
 APP="$MAC/build/Nightjar.app"
 CONTENTS="$APP/Contents"
@@ -58,7 +65,7 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <key>CFBundleIdentifier</key>        <string>ca.nightjar.app</string>
   <key>CFBundleExecutable</key>        <string>Nightjar</string>
   <key>CFBundlePackageType</key>       <string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>__VERSION__</string>
   <key>CFBundleVersion</key>           <string>1</string>
   <key>LSMinimumSystemVersion</key>    <string>12.0</string>
   <key>LSUIElement</key>               <true/>
@@ -66,6 +73,46 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+/usr/bin/sed -i '' "s|__VERSION__|$VERSION|" "$CONTENTS/Info.plist"
+
+# --- updates -----------------------------------------------------------------
+# Sparkle checks an EdDSA-signed appcast, so an update cannot be substituted
+# even by someone who controls the feed host: the signature is verified against
+# the public key below, whose private half lives only in the release machine's
+# keychain.
+#
+# A build with no feed simply does not check — see Updater.start() — which is
+# what a local build or a fork without its own key should do.
+FEED_ARCH="$(echo "$ARCH_LIST" | tr ' ' '\n' | sort | tr '\n' '-' | sed 's/-$//')"
+case "$FEED_ARCH" in *-*) FEED_ARCH="universal" ;; esac
+FEED_URL="${NIGHTJAR_FEED_URL:-https://github.com/Snapsonic/nightjar/releases/latest/download/appcast-$FEED_ARCH.xml}"
+ED_KEY="${NIGHTJAR_ED_KEY:-}"
+if [ -n "$ED_KEY" ]; then
+  /usr/libexec/PlistBuddy -c "Add :SUFeedURL string $FEED_URL" "$CONTENTS/Info.plist" >/dev/null
+  /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $ED_KEY" "$CONTENTS/Info.plist" >/dev/null
+  # Checking daily rather than hourly: this is an appliance, and an update
+  # prompt is an interruption to something recording continuously.
+  /usr/libexec/PlistBuddy -c "Add :SUScheduledCheckInterval integer 86400" "$CONTENTS/Info.plist" >/dev/null
+  /usr/libexec/PlistBuddy -c "Add :SUEnableAutomaticChecks bool true" "$CONTENTS/Info.plist" >/dev/null
+  echo "    updates: $FEED_URL"
+else
+  echo "    no NIGHTJAR_ED_KEY — this build will not check for updates"
+fi
+
+# Sparkle ships as a framework and has to travel inside the bundle.
+SPARKLE="$(find "$MAC/.build/artifacts/sparkle" -name "Sparkle.framework" -type d 2>/dev/null | head -1)"
+if [ -n "$SPARKLE" ]; then
+  mkdir -p "$CONTENTS/Frameworks"
+  cp -R "$SPARKLE" "$CONTENTS/Frameworks/"
+  # SwiftPM links Sparkle by @rpath but does not add the bundle's Frameworks
+  # directory to the executable's run-path list, so the app aborted at launch
+  # with "Library not loaded: @rpath/Sparkle.framework". Add it here, before
+  # signing — a later install_name_tool would invalidate the signature.
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$CONTENTS/MacOS/Nightjar" 2>/dev/null || true
+  echo "    embedded Sparkle $(defaults read "$CONTENTS/Frameworks/Sparkle.framework/Resources/Info" CFBundleShortVersionString 2>/dev/null || echo '?')"
+else
+  echo "build: Sparkle.framework not found — run swift build first" >&2; exit 1
+fi
 
 # --- cloud configuration -----------------------------------------------------
 # Without these the node logs "cloud link disabled" and a fresh install can
@@ -136,6 +183,16 @@ find "$CONTENTS/Resources/node" \( -name "*.node" -o -name "*.dylib" \) -print0 
   while IFS= read -r -d '' lib; do
     codesign "${SIGN_ARGS[@]}" "$lib"
   done
+# Sparkle carries its own helpers and XPC services, each of which must be
+# signed before the framework, and the framework before the app.
+if [ -d "$CONTENTS/Frameworks/Sparkle.framework" ]; then
+  find "$CONTENTS/Frameworks/Sparkle.framework" \
+    \( -name "*.app" -o -name "*.xpc" -o -name "Autoupdate" -o -name "Updater" \) -print0 |
+    while IFS= read -r -d '' helper; do
+      codesign "${SIGN_ARGS[@]}" "$helper" 2>/dev/null || true
+    done
+  codesign "${SIGN_ARGS[@]}" "$CONTENTS/Frameworks/Sparkle.framework"
+fi
 codesign "${SIGN_ARGS[@]}" \
   "$CONTENTS/Resources/bin/node" "$CONTENTS/Resources/bin/ffmpeg" \
   "$CONTENTS/Resources/bin/ffprobe" "$CONTENTS/Resources/bin/go2rtc"

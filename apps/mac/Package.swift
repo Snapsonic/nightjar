@@ -7,7 +7,16 @@ import PackageDescription
 let package = Package(
   name: "Nightjar",
   platforms: [.macOS(.v12)],
+  dependencies: [
+    // Over-the-air updates. Pinned to a major version rather than a commit:
+    // this is the component that decides what code runs on other people's
+    // machines, so it is worth taking security fixes from.
+    .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.0"),
+  ],
   targets: [
-    .executableTarget(name: "Nightjar", path: "Sources/Nightjar"),
+    .executableTarget(
+      name: "Nightjar",
+      dependencies: [.product(name: "Sparkle", package: "Sparkle")],
+      path: "Sources/Nightjar"),
   ],
 )

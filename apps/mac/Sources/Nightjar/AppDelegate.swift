@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var node: Supervisor?
   private let backup = BackupService()
   private let status = NodeStatus()
+  private let updater = Updater()
   private var sigtermSource: DispatchSourceSignal?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -62,6 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       go2rtc.start()
       node.start()
     }
+    // Stop the services before Sparkle swaps the bundle out from under them.
+    updater.willRelaunch = { [weak self] in
+      self?.node?.stop()
+      self?.go2rtc?.stop()
+    }
+    updater.start()
+
     backup.start()
     status.onChange = { [weak self] in self?.refresh() }
     status.start()
@@ -135,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     menu.addItem(item("Open Dashboard", #selector(openDashboard)))
     menu.addItem(item("Open This Node (\(Services.port))", #selector(openUI)))
     menu.addItem(item("Reveal Logs", #selector(revealLogs)))
+    menu.addItem(item("Check for Updates…", #selector(checkForUpdates)))
     menu.addItem(.separator())
     menu.addItem(header(backup.lastResult.map { "Backup — \($0)" } ?? "Backup — daily at 03:20"))
     menu.addItem(item("Back Up Config Now", #selector(backUpNow)))
@@ -221,6 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   @objc private func revealLogs() {
     NSWorkspace.shared.selectFile(Paths.nodeLog.path, inFileViewerRootedAtPath: Paths.logs.path)
   }
+
+  @objc private func checkForUpdates() { updater.checkForUpdates() }
 
   @objc private func backUpNow() {
     Task { await backUpNowAsync() }

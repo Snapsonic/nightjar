@@ -130,6 +130,34 @@ The hardened runtime that notarization requires would kill Node — V8 cannot
 JIT under it — so `Nightjar.entitlements` carries the two entitlements that
 keep it alive. They are the narrowest that work.
 
+## Updates
+
+The app checks an EdDSA-signed appcast on GitHub Releases once a day, via
+Sparkle. The signature is verified against a public key baked into the bundle
+whose private half lives only in the release machine's keychain — so the feed
+host is untrusted: even someone who can replace files on GitHub cannot ship
+code to an installed Nightjar.
+
+Cutting a release:
+
+```sh
+# 1. bump the version in the workspace package.json (the single source)
+NIGHTJAR_ED_KEY=<public key> ./scripts/build.sh    # + notarize + staple
+./scripts/package-dmg.sh
+./scripts/release.sh                               # signs, writes appcast-<arch>.xml
+```
+
+Then attach the `.dmg` and `appcast-*.xml` to a GitHub release tagged
+`v<version>`, and make it **latest** — the feed URL baked into installed apps
+points at `/releases/latest/download/appcast-<arch>.xml`.
+
+A build without `NIGHTJAR_ED_KEY` carries no feed and never checks, which is
+what a local build or a fork without its own key should do.
+
+Updating relaunches the app, so the node and go2rtc restart. `Updater` stops
+them via the supervisor first, so the node still saves its scenery model and
+closes open segments on the way down.
+
 ## Credentials, and the two kinds of build
 
 `build.sh` bakes into `Info.plist` only what you export, which makes the

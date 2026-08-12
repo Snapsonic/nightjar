@@ -109,6 +109,10 @@ enum Services {
         // Same story as the model: resolved relative to source in a checkout,
         // which lands outside the bundle once packaged.
         "NIGHTJAR_UI_DIR": Bundle.main.resourceURL!.appendingPathComponent("node/ui").path,
+        // So the node reports the version of the app it is inside, rather than
+        // a constant that drifts from it.
+        "NIGHTJAR_VERSION": (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+          as? String) ?? "0.0.0",
       ]),
       logFile: Paths.nodeLog
     )

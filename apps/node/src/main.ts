@@ -15,7 +15,10 @@ import { NestStreamManager } from "./nest/streams.js";
 import { StreamBreaker, StreamStartGate } from "./backoff.js";
 import { isCaptureLive, Recorder } from "./recorder/recorder.js";
 
-const VERSION = "0.1.0";
+/** Injected at bundle time; the workspace package.json is the single source.
+ *  A node reporting a different version from the app it ships inside is how a
+ *  support conversation goes wrong. */
+const VERSION = process.env.NIGHTJAR_VERSION ?? "0.1.0";
 
 /**
  * How long to wait after a forced Nest stream refresh before restarting the
