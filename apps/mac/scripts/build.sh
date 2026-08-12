@@ -14,26 +14,36 @@ CONFIG="${1:-release}"
 APP="$MAC/build/Nightjar.app"
 CONTENTS="$APP/Contents"
 
-# Universal, so one download runs on Apple Silicon and Intel. The bundled
-# binaries are lipo'd the same way — see fetch-runtime.sh.
-ARCHS=(--arch arm64 --arch x86_64)
-echo "==> swift build ($CONFIG, universal)"
-swift build --package-path "$MAC" -c "$CONFIG" "${ARCHS[@]}"
-BIN="$(swift build --package-path "$MAC" -c "$CONFIG" "${ARCHS[@]}" --show-bin-path)/Nightjar"
+# One architecture per build, not universal.
+#
+# A universal app would be one download for everyone, and that is what this
+# did first — but macOS 26 is retiring Rosetta and raises a "Support Ending
+# for Intel-based Apps" notice for any app that merely CONTAINS x86_64 code.
+# The app runs natively on Apple Silicon either way, so the notice is
+# inaccurate in effect and alarming in tone, and it would reach every user on
+# current hardware to serve the few on old hardware.
+#
+#   NIGHTJAR_ARCHS="arm64"   (default) Apple Silicon
+#   NIGHTJAR_ARCHS="x86_64"            Intel, no object detection
+ARCH_LIST="${NIGHTJAR_ARCHS:-arm64}"
+ARCH_FLAGS=()
+for a in $ARCH_LIST; do ARCH_FLAGS+=(--arch "$a"); done
+echo "==> swift build ($CONFIG, $ARCH_LIST)"
+swift build --package-path "$MAC" -c "$CONFIG" "${ARCH_FLAGS[@]}"
+BIN="$(swift build --package-path "$MAC" -c "$CONFIG" "${ARCH_FLAGS[@]}" --show-bin-path)/Nightjar"
 [ -x "$BIN" ] || { echo "build: no executable at $BIN" >&2; exit 1; }
 
 echo "==> vendored runtime"
-"$MAC/scripts/fetch-runtime.sh" "$MAC/vendor/bin"
+"$MAC/scripts/fetch-runtime.sh" "$MAC/vendor/bin-$ARCH_LIST"
 
 echo "==> bundle layout"
 rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources/bin"
 cp "$BIN" "$CONTENTS/MacOS/Nightjar"
-cp "$MAC/vendor/bin/node" "$MAC/vendor/bin/ffmpeg" \
-   "$MAC/vendor/bin/ffprobe" "$MAC/vendor/bin/go2rtc" "$CONTENTS/Resources/bin/"
+cp "$MAC/vendor/bin-$ARCH_LIST"/{node,ffmpeg,ffprobe,go2rtc} "$CONTENTS/Resources/bin/"
 
 echo "==> node payload"
-"$MAC/scripts/stage-node.sh" "$CONTENTS/Resources/node"
+NIGHTJAR_ARCHS="$ARCH_LIST" "$MAC/scripts/stage-node.sh" "$CONTENTS/Resources/node"
 
 # LSUIElement is what makes this a menu bar app: no Dock icon, no window, and
 # no app switcher entry. An NVR supervisor that stole a Dock slot and a Cmd-Tab

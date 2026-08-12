@@ -1,7 +1,8 @@
 #!/bin/bash
 # Download the third-party binaries the packaged app runs, verifying each
-# against the sha256 pinned in runtime.json, and lipo the per-architecture
-# slices into universal binaries.
+# against the sha256 pinned in runtime.json.
+#
+# NIGHTJAR_ARCHS selects which architectures to stage (default: this machine's).
 #
 # What to fetch and what it must hash to lives in runtime.json, not in this
 # script: that is the dependency manifest, and a change to a pin should be a
@@ -18,6 +19,8 @@ MAC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${1:-$MAC/vendor/bin}"
 CACHE="$MAC/vendor/cache"
 MANIFEST="$MAC/runtime.json"
+# Which slices to fetch. Defaults to this machine's own architecture.
+WANT_ARCHS="${NIGHTJAR_ARCHS:-$(uname -m)}"
 
 [ -f "$MANIFEST" ] || { echo "fetch-runtime: missing $MANIFEST" >&2; exit 1; }
 mkdir -p "$DEST" "$CACHE"
@@ -33,7 +36,9 @@ for b in m["binaries"]:
     for arch, v in b["variants"].items():
         print("\t".join([b["name"], arch, v["url"], v["sha256"],
                          b["archive"], v["extract"], b.get("hashes", "archive")]))
-' "$MANIFEST" | while IFS=$'\t' read -r name arch url sha256 archive extract hashes; do
+'  "$MANIFEST" | while IFS=$'\t' read -r name arch url sha256 archive extract hashes; do
+
+  case " $WANT_ARCHS " in *" $arch "*) ;; *) continue ;; esac
 
   cached="$CACHE/$name-$arch.$archive"
   if [ ! -f "$cached" ]; then
@@ -87,17 +92,22 @@ for b in m["binaries"]:
 done
 
 # --- combine ------------------------------------------------------------------
-# One app that runs on both Apple Silicon and Intel. Every binary doubles in
-# size; the alternative is two downloads and a user choosing wrongly.
-echo "fetch-runtime: combining slices"
+# Usually one architecture, so this is a copy. It still goes through lipo so
+# that asking for both produces a universal binary without a second code path —
+# see build.sh for why both is not the default.
+echo "fetch-runtime: assembling"
 python3 -c '
 import json, sys
 m = json.load(open(sys.argv[1]))
 for b in m["binaries"]:
-    print("\t".join([b["name"], " ".join(b["variants"].keys())]))
-' "$MANIFEST" | while IFS=$'\t' read -r name arches; do
+    print(b["name"])
+' "$MANIFEST" | while read -r name; do
   slices=""
-  for arch in $arches; do slices="$slices $CACHE/slices/$name.$arch"; done
+  for arch in $WANT_ARCHS; do
+    s="$CACHE/slices/$name.$arch"
+    [ -f "$s" ] && slices="$slices $s"
+  done
+  [ -n "$slices" ] || { echo "fetch-runtime: no slices for $name" >&2; exit 1; }
   # shellcheck disable=SC2086
   lipo -create $slices -output "$DEST/$name"
   chmod +x "$DEST/$name"
@@ -120,4 +130,4 @@ for binary in "$DEST"/*; do
   fi
 done
 
-echo "fetch-runtime: $(du -sh "$DEST" | cut -f1) in $DEST (universal, all relocatable)"
+echo "fetch-runtime: $(du -sh "$DEST" | cut -f1) in $DEST ($WANT_ARCHS, all relocatable)"

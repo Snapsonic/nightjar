@@ -19,7 +19,7 @@ That runs three steps, each usable on its own:
 | `stage-node.sh` | bundles `apps/node` to plain JS and stages its native modules + the detection model |
 | `build.sh` | `swift build`, assembles the `.app`, ad-hoc signs it |
 
-Downloads are cached in `vendor/` (gitignored, ~512MB for both architectures), so only the first build
+Downloads are cached in `vendor/` (gitignored, ~225MB per architecture), so only the first build
 pays for them.
 
 ## Why these binaries are downloaded rather than copied
@@ -46,10 +46,26 @@ executable it fetches. Pinning the artifact hash is the stronger guarantee.
 
 ## Architectures
 
-Universal: one download runs on Apple Silicon and Intel, macOS 12 or newer.
-Every bundled binary is fetched per-architecture and `lipo`'d together, and
-`better-sqlite3` is cross-compiled for x86_64 during staging because no
-prebuild exists for Node 24's ABI.
+One build per architecture, macOS 12 or newer:
+
+```sh
+./scripts/build.sh                              # arm64 (default)
+NIGHTJAR_ARCHS=x86_64 ./scripts/build.sh        # Intel
+```
+
+Each produces `Nightjar-<version>-<arch>.dmg`, named so the two cannot
+silently overwrite each other.
+
+**Not universal, deliberately.** A universal app would be one download for
+everyone, and that is what this did first — but macOS 26 is retiring Rosetta
+and raises a "Support Ending for Intel-based Apps" notice for any app that
+merely *contains* x86_64 code. The app runs natively on Apple Silicon either
+way, so the notice is inaccurate in effect and alarming in tone, and it would
+reach every user on current hardware in order to serve the few on old
+hardware. Two downloads is the better trade.
+
+For the Intel build, `better-sqlite3` is cross-compiled for x86_64 during
+staging, because no prebuild exists for Node 24's ABI.
 
 **Object detection does not run on Intel Macs.** `onnxruntime-node` dropped
 macOS Intel after 1.23 and this project is on 1.27. Everything else works —

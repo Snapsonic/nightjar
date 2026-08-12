@@ -148,7 +148,9 @@ ORT_BIN="$OUT/node_modules/onnxruntime-node/bin/napi-v6"
 # node that cannot record.
 BS3_DIR="$OUT/node_modules/better-sqlite3"
 BS3_NODE="$BS3_DIR/build/Release/better_sqlite3.node"
-if [ -f "$BS3_NODE" ] && ! lipo -archs "$BS3_NODE" | grep -q x86_64; then
+WANT_ARCHS="${NIGHTJAR_ARCHS:-$(uname -m)}"
+case " $WANT_ARCHS " in *" x86_64 "*) NEED_X64=1 ;; *) NEED_X64=0 ;; esac
+if [ "$NEED_X64" = 1 ] && [ -f "$BS3_NODE" ] && ! lipo -archs "$BS3_NODE" | grep -q x86_64; then
   echo "  cross-compiling better-sqlite3 for x86_64"
   XBUILD="$MAC_CACHE/bs3-x64"
   rm -rf "$XBUILD"; mkdir -p "$XBUILD"

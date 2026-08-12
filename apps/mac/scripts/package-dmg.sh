@@ -14,7 +14,10 @@ APP="${1:-$MAC/build/Nightjar.app}"
 [ -d "$APP" ] || { echo "package-dmg: no app at $APP — run scripts/build.sh first" >&2; exit 1; }
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
-DMG="$MAC/build/Nightjar-$VERSION.dmg"
+# Named by architecture: the two builds are not interchangeable, and one
+# overwriting the other silently would be very easy to miss.
+ARCH="$(lipo -archs "$APP/Contents/MacOS/Nightjar" | tr ' ' '-')"
+DMG="$MAC/build/Nightjar-$VERSION-$ARCH.dmg"
 STAGE="$MAC/build/dmg-stage"
 
 echo "==> staging"
