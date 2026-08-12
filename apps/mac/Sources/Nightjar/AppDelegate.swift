@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 
 /// Menu bar interface: what is running, and the few things worth doing to it.
 ///
@@ -248,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // requiresApproval cannot be cleared programmatically — the switch lives in
     // System Settings and only the user can flip it, so send them there rather
     // than silently doing nothing.
-    if SMAppService.mainApp.status == .requiresApproval {
+    if LoginItem.needsApproval {
       LoginItem.openSystemSettings()
       return
     }

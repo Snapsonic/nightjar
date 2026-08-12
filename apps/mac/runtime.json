@@ -4,6 +4,9 @@
     "manifest for them, in the same spirit as a lockfile: what to fetch, and",
     "the sha256 it must hash to.",
     "",
+    "Each binary is fetched once per architecture and lipo'd into a universal",
+    "binary, so one app runs on both Apple Silicon and Intel Macs.",
+    "",
     "These cannot be normal package dependencies. SwiftPM's binaryTarget takes",
     "only XCFrameworks, and the npm packages that look like the answer",
     "(ffmpeg-static, node) ship a wrapper that downloads the real binary at",
@@ -17,47 +20,92 @@
     "Homebrew's node and ffmpeg cannot be used: they link dylibs under",
     "/opt/homebrew/opt and die on any machine without the same formulae.",
     "fetch-runtime.sh verifies every binary links nothing outside /usr/lib and",
-    "/System/Library."
+    "/System/Library.",
+    "",
+    "ffmpeg differs in version between architectures (7.1.1 arm64, 9.0",
+    "x86_64) because no single source publishes static builds of one version",
+    "for both. That is tolerable because only one slice ever executes on a",
+    "given machine, and ffmpeg and ffprobe are matched WITHIN each",
+    "architecture — which is the pairing that matters, since the node probes a",
+    "camera with one and records it with the other. Both slices were checked",
+    "to accept `-timeout` on the RTSP demuxer; ffmpeg exiting on that option",
+    "once cost this deployment two hours of recording across five cameras."
   ],
   "binaries": [
     {
       "name": "node",
       "version": "24.9.0",
-      "url": "https://nodejs.org/dist/v24.9.0/node-v24.9.0-darwin-arm64.tar.gz",
-      "sha256": "961024296c2a8e60daed0784f8b61e0fab5c51d197502a92eff052c72b53209b",
       "archive": "tar.gz",
-      "extract": "node-v24.9.0-darwin-arm64/bin/node",
-      "notes": "Official nodejs.org build; sha256 is the one published in that release's SHASUMS256.txt. Only bin/node is kept — npm and the headers are ~60MB a packaged app never invokes."
+      "hashes": "archive",
+      "notes": "Official nodejs.org build; each sha256 is the one published in that release's SHASUMS256.txt. Only bin/node is kept — npm and the headers are ~60MB a packaged app never invokes.",
+      "variants": {
+        "arm64": {
+          "url": "https://nodejs.org/dist/v24.9.0/node-v24.9.0-darwin-arm64.tar.gz",
+          "sha256": "961024296c2a8e60daed0784f8b61e0fab5c51d197502a92eff052c72b53209b",
+          "extract": "node-v24.9.0-darwin-arm64/bin/node"
+        },
+        "x86_64": {
+          "url": "https://nodejs.org/dist/v24.9.0/node-v24.9.0-darwin-x64.tar.gz",
+          "sha256": "6c9ac12d3160538d96d456dc59a8fec1479e3f8b20bfc0d61bc809eb9ec11417",
+          "extract": "node-v24.9.0-darwin-x64/bin/node"
+        }
+      }
     },
     {
       "name": "ffmpeg",
-      "version": "7.1.1",
-      "url": "https://www.osxexperts.net/ffmpeg711arm.zip",
-      "sha256": "011221d75eae36943b5a6a28f70e25928cfb5602fe616d06da0a3b9b55ff6b75",
+      "version": "7.1.1 (arm64) / 9.0 (x86_64)",
       "archive": "zip",
-      "extract": "ffmpeg",
       "hashes": "extracted",
-      "notes": "Static arm64. Verified to accept `-timeout` on the RTSP demuxer, which is the option whose absence once cost two hours of recording across five cameras."
+      "variants": {
+        "arm64": {
+          "url": "https://www.osxexperts.net/ffmpeg711arm.zip",
+          "sha256": "011221d75eae36943b5a6a28f70e25928cfb5602fe616d06da0a3b9b55ff6b75",
+          "extract": "ffmpeg"
+        },
+        "x86_64": {
+          "url": "https://evermeet.cx/ffmpeg/ffmpeg-9.0.zip",
+          "sha256": "f6db556b9e00083dbb22fc28c2370e07f1373a5402a20bfd3b22dd33cc6eeb8f",
+          "extract": "ffmpeg"
+        }
+      }
     },
     {
       "name": "ffprobe",
-      "version": "7.1.1",
-      "url": "https://www.osxexperts.net/ffprobe711arm.zip",
-      "sha256": "ae77d6751f4db81098a11dcc966a8d098925411430169475c8f8a7bfad76188b",
+      "version": "7.1.1 (arm64) / 9.0 (x86_64)",
       "archive": "zip",
-      "extract": "ffprobe",
       "hashes": "extracted",
-      "notes": "Kept at the same version as ffmpeg deliberately: the node probes a camera with ffprobe then records it with ffmpeg, and a mismatch shows up as a stream that probes fine and records nothing."
+      "notes": "Kept at the same version as ffmpeg within each architecture: the node probes a camera with ffprobe then records it with ffmpeg, and a mismatch shows up as a stream that probes fine and records nothing.",
+      "variants": {
+        "arm64": {
+          "url": "https://www.osxexperts.net/ffprobe711arm.zip",
+          "sha256": "ae77d6751f4db81098a11dcc966a8d098925411430169475c8f8a7bfad76188b",
+          "extract": "ffprobe"
+        },
+        "x86_64": {
+          "url": "https://evermeet.cx/ffmpeg/ffprobe-9.0.zip",
+          "sha256": "248c015ea397b31a342029d7693baf284d2396895726dad3b1ea17905d6f2f20",
+          "extract": "ffprobe"
+        }
+      }
     },
     {
       "name": "go2rtc",
       "version": "1.9.14",
-      "url": "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_mac_arm64.zip",
-      "sha256": "6e5039d56d652d2d325cb3ce3f7cc20248a34db42fe8abf9bb13488494ac023e",
       "archive": "zip",
-      "extract": "go2rtc",
       "hashes": "extracted",
-      "notes": "Upstream release. This hashes identically to the binary that was already running on this deployment, which is how we know that one is unmodified upstream too."
+      "notes": "Upstream release. The arm64 slice hashes identically to the binary that was already running on this deployment, which is how we know that one is unmodified upstream too.",
+      "variants": {
+        "arm64": {
+          "url": "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_mac_arm64.zip",
+          "sha256": "6e5039d56d652d2d325cb3ce3f7cc20248a34db42fe8abf9bb13488494ac023e",
+          "extract": "go2rtc"
+        },
+        "x86_64": {
+          "url": "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_mac_amd64.zip",
+          "sha256": "9beb1d730447729337dbe40218126cb41392aad94b427ec1099837c85fe1a4aa",
+          "extract": "go2rtc"
+        }
+      }
     }
   ]
 }

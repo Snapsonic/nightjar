@@ -142,7 +142,10 @@ final class Supervisor {
     backoff = min(backoff * 2, backoffCap)
     state = .backingOff(until: Date().addingTimeInterval(delay), lastExit: code)
     Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .seconds(delay))
+      // `Task.sleep(for:)` needs macOS 13; the nanosecond form goes back
+      // further, and this app supports 12 so it can run on Intel Macs that
+      // never got a newer OS.
+      try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
       self?.spawn()
     }
   }

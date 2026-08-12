@@ -1,6 +1,7 @@
 #!/bin/bash
 # Download the third-party binaries the packaged app runs, verifying each
-# against the sha256 pinned in runtime.json.
+# against the sha256 pinned in runtime.json, and lipo the per-architecture
+# slices into universal binaries.
 #
 # What to fetch and what it must hash to lives in runtime.json, not in this
 # script: that is the dependency manifest, and a change to a pin should be a
@@ -23,18 +24,20 @@ mkdir -p "$DEST" "$CACHE"
 
 echo "fetch-runtime: staging into $DEST"
 
-# Emit one tab-separated line per binary so the shell never parses JSON itself.
+# One tab-separated line per (binary, architecture) so the shell never parses
+# JSON itself.
 python3 -c '
 import json, sys
 m = json.load(open(sys.argv[1]))
 for b in m["binaries"]:
-    print("\t".join([b["name"], b["version"], b["url"], b["sha256"],
-                     b["archive"], b["extract"], b.get("hashes", "archive")]))
-' "$MANIFEST" | while IFS=$'\t' read -r name version url sha256 archive extract hashes; do
+    for arch, v in b["variants"].items():
+        print("\t".join([b["name"], arch, v["url"], v["sha256"],
+                         b["archive"], v["extract"], b.get("hashes", "archive")]))
+' "$MANIFEST" | while IFS=$'\t' read -r name arch url sha256 archive extract hashes; do
 
-  cached="$CACHE/$name-$version.$archive"
+  cached="$CACHE/$name-$arch.$archive"
   if [ ! -f "$cached" ]; then
-    curl -fsSL --retry 3 --max-time 600 -o "$cached.part" "$url" || {
+    curl -fsSL --retry 3 --max-time 900 -o "$cached.part" "$url" || {
       rm -f "$cached.part"
       echo "fetch-runtime: download failed: $url" >&2
       exit 1
@@ -42,7 +45,7 @@ for b in m["binaries"]:
     mv "$cached.part" "$cached"
   fi
 
-  work="$CACHE/work-$name"
+  work="$CACHE/work-$name-$arch"
   rm -rf "$work"; mkdir -p "$work"
   case "$archive" in
     tar.gz) tar -xzf "$cached" -C "$work" "$extract" ;;
@@ -62,7 +65,7 @@ for b in m["binaries"]:
 
   got="$(shasum -a 256 "$subject" | cut -d' ' -f1)"
   if [ "$got" != "$sha256" ]; then
-    echo "fetch-runtime: $name $version sha256 mismatch" >&2
+    echo "fetch-runtime: $name ($arch) sha256 mismatch" >&2
     echo "  subject  $subject" >&2
     echo "  expected $sha256" >&2
     echo "  got      $got" >&2
@@ -70,9 +73,35 @@ for b in m["binaries"]:
     exit 1
   fi
 
-  cp "$work/$extract" "$DEST/$name"
+  # A slice that is not the architecture it claims would produce a universal
+  # binary missing that arch — which fails only on the machine that needs it.
+  actual="$(lipo -archs "$work/$extract" 2>/dev/null || echo unknown)"
+  case " $actual " in
+    *" $arch "*) ;;
+    *) echo "fetch-runtime: $name claims $arch but is '$actual'" >&2; exit 1 ;;
+  esac
+
+  mkdir -p "$CACHE/slices"
+  cp "$work/$extract" "$CACHE/slices/$name.$arch"
+  echo "  $name ($arch): verified"
+done
+
+# --- combine ------------------------------------------------------------------
+# One app that runs on both Apple Silicon and Intel. Every binary doubles in
+# size; the alternative is two downloads and a user choosing wrongly.
+echo "fetch-runtime: combining slices"
+python3 -c '
+import json, sys
+m = json.load(open(sys.argv[1]))
+for b in m["binaries"]:
+    print("\t".join([b["name"], " ".join(b["variants"].keys())]))
+' "$MANIFEST" | while IFS=$'\t' read -r name arches; do
+  slices=""
+  for arch in $arches; do slices="$slices $CACHE/slices/$name.$arch"; done
+  # shellcheck disable=SC2086
+  lipo -create $slices -output "$DEST/$name"
   chmod +x "$DEST/$name"
-  echo "  $name $version: verified"
+  echo "  $name: $(lipo -archs "$DEST/$name")"
 done
 
 # A binary that links anything outside the OS will not survive being moved to
@@ -80,11 +109,15 @@ done
 # here rather than in a crash report from someone else's machine.
 for binary in "$DEST"/*; do
   [ -f "$binary" ] || continue
-  if otool -L "$binary" | tail -n +2 | grep -qvE "/usr/lib/|/System/Library/"; then
+  # Only tab-indented lines are dependencies. On a universal binary otool also
+  # prints a "<path> (architecture arm64):" header per slice, and treating
+  # those as libraries made a correct binary look unrelocatable.
+  bad="$(otool -L "$binary" | grep $'^\t' | grep -vE "/usr/lib/|/System/Library/" || true)"
+  if [ -n "$bad" ]; then
     echo "fetch-runtime: $(basename "$binary") links a non-system library — not relocatable:" >&2
-    otool -L "$binary" | tail -n +2 | grep -vE "/usr/lib/|/System/Library/" >&2
+    echo "$bad" >&2
     exit 1
   fi
 done
 
-echo "fetch-runtime: $(du -sh "$DEST" | cut -f1) in $DEST (all relocatable)"
+echo "fetch-runtime: $(du -sh "$DEST" | cut -f1) in $DEST (universal, all relocatable)"

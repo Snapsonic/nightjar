@@ -76,6 +76,8 @@ export interface ApiDeps {
   recorder: Recorder;
   gdrive: GdriveBackup;
   nest: NestBridge;
+  /** Optional so tests need not construct one. */
+  detect?: { readonly unavailable: string | null };
   version: string;
   log: Logger;
 }
@@ -132,6 +134,10 @@ export async function startApiServer(deps: ApiDeps): Promise<FastifyInstance> {
       version: deps.version,
       cloud: deps.link.getState(),
       go2rtcHealthy: streams !== null,
+      // Null when detection is running. Surfaced because everything else keeps
+      // working without it, so nothing else in this payload would reveal that
+      // every event is going to stay "motion".
+      detectUnavailable: deps.detect?.unavailable ?? null,
       cameras: config.cameras.map((camera) => toPublic(camera, streams, deps.recorder)),
     };
   });

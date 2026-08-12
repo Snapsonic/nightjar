@@ -14,6 +14,8 @@ set -euo pipefail
 
 OUT="${1:?usage: stage-node.sh <output-dir>}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+MAC_CACHE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/vendor/cache"
+mkdir -p "$MAC_CACHE"
 
 ESBUILD="$(find "$REPO/node_modules/.pnpm" -path "*@esbuild/darwin-arm64*/bin/esbuild" -type f 2>/dev/null | head -1)"
 [ -x "$ESBUILD" ] || { echo "stage-node: esbuild not found — run pnpm install" >&2; exit 1; }
@@ -130,9 +132,37 @@ PY
 # onnxruntime ships prebuilt binaries for every platform it supports; three
 # quarters of the payload would otherwise be Windows and Linux libraries that
 # can never load here.
+#
+# Only darwin/arm64 exists: onnxruntime-node dropped macOS Intel after 1.23,
+# and this project is on 1.27. So an Intel Mac gets everything except object
+# detection — the node already degrades to leaving events as "motion" when the
+# worker cannot start, and DetectWorker says so explicitly rather than failing
+# quietly. Restoring detection on Intel would mean pinning the whole project
+# back to 1.23, which is a real cost to the machine actually doing the work.
 ORT_BIN="$OUT/node_modules/onnxruntime-node/bin/napi-v6"
 [ -d "$ORT_BIN" ] && find "$ORT_BIN" -maxdepth 1 -mindepth 1 ! -name darwin -exec rm -rf {} +
-[ -d "$ORT_BIN/darwin" ] && find "$ORT_BIN/darwin" -maxdepth 1 -mindepth 1 ! -name arm64 -exec rm -rf {} +
+
+# better-sqlite3 is a different story: it builds from source, so the missing
+# Intel slice can simply be built. Without this the app would not open its
+# database at all on an Intel Mac, which is not a degraded feature — it is a
+# node that cannot record.
+BS3_DIR="$OUT/node_modules/better-sqlite3"
+BS3_NODE="$BS3_DIR/build/Release/better_sqlite3.node"
+if [ -f "$BS3_NODE" ] && ! lipo -archs "$BS3_NODE" | grep -q x86_64; then
+  echo "  cross-compiling better-sqlite3 for x86_64"
+  XBUILD="$MAC_CACHE/bs3-x64"
+  rm -rf "$XBUILD"; mkdir -p "$XBUILD"
+  src="$(find "$REPO/node_modules/.pnpm" -maxdepth 1 -name "better-sqlite3@*" -type d | head -1)/node_modules/better-sqlite3"
+  cp -RL "$src" "$XBUILD/better-sqlite3"
+  (cd "$XBUILD/better-sqlite3" &&
+    npx --yes node-gyp@11 rebuild --arch=x64 --target_arch=x64 \
+      --target="$(node -p 'process.versions.node')" >/dev/null 2>&1) || {
+    echo "stage-node: could not cross-compile better-sqlite3 for x86_64" >&2; exit 1; }
+  lipo -create "$BS3_NODE" "$XBUILD/better-sqlite3/build/Release/better_sqlite3.node" \
+    -output "$BS3_NODE.universal"
+  mv "$BS3_NODE.universal" "$BS3_NODE"
+  echo "  better-sqlite3: $(lipo -archs "$BS3_NODE")"
+fi
 
 # The two dylibs are byte-identical; the copy above turned one hard link into
 # 38MB of duplicate.

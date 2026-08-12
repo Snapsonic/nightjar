@@ -14,9 +14,12 @@ CONFIG="${1:-release}"
 APP="$MAC/build/Nightjar.app"
 CONTENTS="$APP/Contents"
 
-echo "==> swift build ($CONFIG)"
-swift build --package-path "$MAC" -c "$CONFIG"
-BIN="$(swift build --package-path "$MAC" -c "$CONFIG" --show-bin-path)/Nightjar"
+# Universal, so one download runs on Apple Silicon and Intel. The bundled
+# binaries are lipo'd the same way — see fetch-runtime.sh.
+ARCHS=(--arch arm64 --arch x86_64)
+echo "==> swift build ($CONFIG, universal)"
+swift build --package-path "$MAC" -c "$CONFIG" "${ARCHS[@]}"
+BIN="$(swift build --package-path "$MAC" -c "$CONFIG" "${ARCHS[@]}" --show-bin-path)/Nightjar"
 [ -x "$BIN" ] || { echo "build: no executable at $BIN" >&2; exit 1; }
 
 echo "==> vendored runtime"
@@ -47,7 +50,7 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>       <string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key>           <string>1</string>
-  <key>LSMinimumSystemVersion</key>    <string>14.0</string>
+  <key>LSMinimumSystemVersion</key>    <string>12.0</string>
   <key>LSUIElement</key>               <true/>
   <key>NSHighResolutionCapable</key>   <true/>
 </dict>

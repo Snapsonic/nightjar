@@ -19,7 +19,7 @@ That runs three steps, each usable on its own:
 | `stage-node.sh` | bundles `apps/node` to plain JS and stages its native modules + the detection model |
 | `build.sh` | `swift build`, assembles the `.app`, ad-hoc signs it |
 
-Downloads are cached in `vendor/` (gitignored, ~225MB), so only the first build
+Downloads are cached in `vendor/` (gitignored, ~512MB for both architectures), so only the first build
 pays for them.
 
 ## Why these binaries are downloaded rather than copied
@@ -43,6 +43,22 @@ only XCFrameworks, and the npm packages that look like the answer
 (`ffmpeg-static`, `node`) ship a wrapper that downloads the real binary at
 install time — so a lockfile would attest to a 48KB wrapper, not to the 50MB
 executable it fetches. Pinning the artifact hash is the stronger guarantee.
+
+## Architectures
+
+Universal: one download runs on Apple Silicon and Intel, macOS 12 or newer.
+Every bundled binary is fetched per-architecture and `lipo`'d together, and
+`better-sqlite3` is cross-compiled for x86_64 during staging because no
+prebuild exists for Node 24's ABI.
+
+**Object detection does not run on Intel Macs.** `onnxruntime-node` dropped
+macOS Intel after 1.23 and this project is on 1.27. Everything else works —
+recording, motion, quiet hours, alerts, cloud, Drive backup — but events stay
+`motion` and are never identified as a person or an animal. The node logs that
+at ERROR on startup and reports it as `detectUnavailable` on `/api/status`,
+because a silent loss of detection is the failure this deployment has found
+hardest to notice. Restoring it would mean pinning the whole project back to
+onnxruntime 1.23, which costs the machine actually doing the work.
 
 ## Layout
 

@@ -229,6 +229,7 @@ async function main(): Promise<void> {
     recorder,
     gdrive,
     nest,
+    detect,
     version: VERSION,
     log: log.child("api"),
   });

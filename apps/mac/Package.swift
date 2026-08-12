@@ -6,7 +6,7 @@ import PackageDescription
 // project file to merge-conflict over.
 let package = Package(
   name: "Nightjar",
-  platforms: [.macOS(.v14)],
+  platforms: [.macOS(.v12)],
   targets: [
     .executableTarget(name: "Nightjar", path: "Sources/Nightjar"),
   ],

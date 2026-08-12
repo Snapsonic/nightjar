@@ -9,6 +9,25 @@ const SLOW_INFERENCE_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
+ * Why detection could not start, in words that name the cause.
+ *
+ * On an Intel Mac the reason is that onnxruntime-node has no binary for this
+ * architecture at all — it dropped macOS Intel after 1.23 — and the raw
+ * module-not-found error points at a path rather than at that fact.
+ */
+export function describeDetectFailure(message: string): string {
+  if (process.arch === "x64" && /onnxruntime|napi-v6|Cannot find module|dlopen/i.test(message)) {
+    return (
+      "not available on Intel Macs — onnxruntime has no build for this " +
+      "architecture. Recording, motion and alerts still work, but events stay " +
+      '"motion" and are never identified as a person or animal'
+    );
+  }
+  if (/yolox|model/i.test(message)) return `the detection model could not be loaded (${message})`;
+  return message;
+}
+
+/**
  * Object-detection front end: a pool of one worker_thread (see
  * inference-worker.ts) shared across cameras. JPEG snapshots are posted with
  * a transferable ArrayBuffer (zero-copy into the thread) and matched back by
@@ -20,6 +39,14 @@ const REQUEST_TIMEOUT_MS = 15_000;
 export class DetectWorker {
   private worker: Worker | null = null;
   private workerFailed = false;
+  /** Set when detection is off, so callers can say so instead of looking healthy. */
+  private unavailableReason: string | null = null;
+
+  /** Non-null when object detection is not running. */
+  get unavailable(): string | null {
+    return this.unavailableReason;
+  }
+
   private nextId = 1;
   private readonly pending = new Map<number, (detections: Detection[]) => void>();
 
@@ -44,7 +71,8 @@ export class DetectWorker {
         }
       });
       worker.on("error", (err) => {
-        this.log.warn(`detect worker error: ${err.message} — detections disabled`);
+        this.unavailableReason = describeDetectFailure(err.message);
+        this.log.error(`object detection is OFF: ${this.unavailableReason}`);
         this.failWorker(worker);
       });
       worker.on("exit", () => {
@@ -55,9 +83,14 @@ export class DetectWorker {
       return worker;
     } catch (err) {
       this.workerFailed = true;
-      this.log.warn(
-        `detect worker unavailable: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const message = err instanceof Error ? err.message : String(err);
+      this.unavailableReason = describeDetectFailure(message);
+      // ERROR, not WARN. Everything else keeps working when detection dies —
+      // cameras record, motion fires, events are raised — so the only symptom
+      // is that every event stays "motion" and nothing is ever a person or a
+      // cat. That is precisely the failure this deployment has found hardest
+      // to notice.
+      this.log.error(`object detection is OFF: ${this.unavailableReason}`);
       return null;
     }
   }
