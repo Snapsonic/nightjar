@@ -16,7 +16,9 @@ APP="${1:-$MAC/build/Nightjar.app}"
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
 # Named by architecture: the two builds are not interchangeable, and one
 # overwriting the other silently would be very easy to miss.
-ARCH="$(lipo -archs "$APP/Contents/MacOS/Nightjar" | tr ' ' '-')"
+ARCH="$(lipo -archs "$APP/Contents/MacOS/Nightjar")"
+# "x86_64-arm64" is an awkward filename for the thing everyone calls universal.
+case "$ARCH" in *" "*) ARCH="universal" ;; esac
 DMG="$MAC/build/Nightjar-$VERSION-$ARCH.dmg"
 STAGE="$MAC/build/dmg-stage"
 
