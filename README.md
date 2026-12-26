@@ -1,7 +1,5 @@
 # Nightjar
 
-> **No longer maintained (December 2026).** The hosted service at nightjar.ca and app.nightjar.ca has shut down, so remote access, cloud event history and alerts no longer work. The code stays available here under its license.
-
 **Open-source NVR that watches through the night.** Your cameras, your disk, your rules — with an optional cloud for remote access, event clips, and AI alerts at [nightjar.ca](https://nightjar.ca).
 
 Nightjar is a self-hosted alternative to Google Nest Aware and Blue Iris:
