@@ -30,12 +30,13 @@ RUN corepack enable
 WORKDIR /app
 
 # Workspace manifests + the packages this app depends on.
-COPY pnpm-workspace.yaml package.json turbo.json tsconfig.base.json ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json turbo.json tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/node ./apps/node
 
 # Dev deps included on purpose: the app runs TS directly via tsx.
-RUN pnpm install --filter @nightjar/node... --prod=false
+# Frozen, so the image ships the dependency versions that were tested.
+RUN pnpm install --frozen-lockfile --filter @nightjar/node... --prod=false
 
 # YOLOX-tiny ONNX weights (Apache-2.0, official Megvii release) — gitignored,
 # so the image must fetch them at build time for the detect worker.

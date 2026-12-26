@@ -19,9 +19,11 @@ services:
     depends_on:
       - go2rtc
     environment:
-      # Points the node at the Nightjar cloud (leave defaults for nightjar.ca).
-      NIGHTJAR_SUPABASE_URL: ${NIGHTJAR_SUPABASE_URL:-}
-      NIGHTJAR_SUPABASE_ANON_KEY: ${NIGHTJAR_SUPABASE_ANON_KEY:-}
+      # Points the node at the Nightjar cloud (defaults to nightjar.ca).
+      # The key is the public client key, limited by row-level security. To run
+      # local-only, set both variables to an empty value.
+      NIGHTJAR_SUPABASE_URL: ${NIGHTJAR_SUPABASE_URL-https://vxjfhzkcneejnxxjedyu.supabase.co}
+      NIGHTJAR_SUPABASE_ANON_KEY: ${NIGHTJAR_SUPABASE_ANON_KEY-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4amZoemtjbmVlam54eGplZHl1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5MjI5OTksImV4cCI6MjEwMDQ5ODk5OX0.kaS9GG7ZwrAiVeykTQNcvVF8ybAxWB5fLuTuVqdDKCQ}
       # Optional: Google OAuth client for "your cloud" Drive backup
       # (see apps/node/README.md#google-drive-backup)
       NIGHTJAR_GOOGLE_CLIENT_ID: ${NIGHTJAR_GOOGLE_CLIENT_ID:-}
