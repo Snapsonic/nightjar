@@ -74,7 +74,7 @@ const rows: readonly Row[] = [
   {
     label: "Price",
     free: <span className="text-ink-100">$0</span>,
-    plus: <span className="text-ink-100">$4.99/mo</span>,
+    plus: <span className="text-ink-100">$4.99/mo or $39/yr</span>,
     pro: <span className="text-ink-100">$9.99/mo</span>,
     nest: "$10/mo",
     nestPlus: "$20/mo",

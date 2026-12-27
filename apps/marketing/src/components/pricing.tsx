@@ -31,7 +31,7 @@ const plans: readonly Plan[] = [
   {
     name: "Plus",
     price: "$4.99",
-    cadence: "/mo",
+    cadence: "/mo, or $39/yr",
     badge: "Early access",
     blurb: "A month of clips to look back on.",
     features: [
@@ -124,7 +124,7 @@ export function Pricing() {
 
       <p className="mt-6 text-sm text-ink-500">
         All prices in USD (yes, even though we&apos;re Canadian). Billed
-        monthly. Cancel anytime — your recordings are on your disk either way.
+        monthly, or yearly on Plus. Cancel anytime — your recordings are on your disk either way.
       </p>
     </Section>
   );

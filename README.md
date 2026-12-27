@@ -56,7 +56,7 @@ The node runs locally with `pnpm --filter @nightjar/node dev` (requires go2rtc a
 
 ## Pricing (cloud, optional)
 
-Self-hosting is free forever, including remote live view. Paid plans fund development and add cloud event history: Plus ($4.99/mo) and Pro ($9.99/mo) — see [nightjar.ca](https://nightjar.ca/#pricing).
+Self-hosting is free forever, including remote live view. Paid plans fund development and add cloud event history: Plus ($4.99/mo or $39/yr) and Pro ($9.99/mo) — see [nightjar.ca](https://nightjar.ca/#pricing).
 
 ## License
 

@@ -1,6 +1,6 @@
 // Signed-in customers start a checkout or open Stripe's billing portal.
 //   { action: "status" }                          -> { enabled }
-//   { action: "checkout", plan: "plus" | "pro" }  -> { url }
+//   { action: "checkout", plan: "plus" | "plus_yearly" | "pro" }  -> { url }
 //   { action: "portal" }                          -> { url }
 // Nothing here changes a plan: only the stripe-webhook function does that,
 // once Stripe confirms the payment.
@@ -8,6 +8,13 @@ import { adminClient, callerClient, handleOptions, json } from "../_shared/util.
 import { stripe, stripeConfigured } from "../_shared/stripe.ts";
 
 const settingsUrl = () => `${Deno.env.get("NIGHTJAR_APP_URL") ?? "https://app.nightjar.ca"}/settings`;
+
+/** What a customer can buy -> the Stripe price's lookup key. */
+const PRICES: Record<string, string> = {
+  plus: "nightjar_plus_monthly",
+  plus_yearly: "nightjar_plus_yearly",
+  pro: "nightjar_pro_monthly",
+};
 
 /** Statuses where Stripe still has a live subscription to manage. */
 const LIVE = new Set(["active", "trialing", "past_due", "unpaid", "paused"]);
@@ -50,7 +57,7 @@ Deno.serve(async (req) => {
       if (!sub.stripe_customer_id) return json({ error: "You don't have a paid plan yet." }, 400);
       return await openPortal();
     }
-    if (action !== "checkout" || (plan !== "plus" && plan !== "pro")) {
+    if (action !== "checkout" || typeof plan !== "string" || !Object.hasOwn(PRICES, plan)) {
       return json({ error: "Unknown request." }, 400);
     }
 
@@ -78,7 +85,7 @@ Deno.serve(async (req) => {
     }
 
     const prices = await stripe("GET", "/prices", {
-      "lookup_keys[]": `nightjar_${plan}_monthly`, active: true, limit: 1,
+      "lookup_keys[]": PRICES[plan], active: true, limit: 1,
     });
     const price = prices.data[0]?.id;
     if (!price) throw new Error(`no active price for ${plan}`);

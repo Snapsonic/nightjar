@@ -73,7 +73,7 @@ const items: readonly FaqItem[] = [
     question: "Can I cancel anytime?",
     answer: (
       <>
-        Yes — paid plans are monthly with no contract. If you cancel, remote
+        Yes — there is no contract, and a cancelled plan runs to the end of the period you paid for. If you cancel, remote
         live view keeps working on the free tier, and your 24/7 recordings are
         untouched because they were never ours to begin with. Your cloud
         event clips stay for two more weeks after your plan ends, then age out

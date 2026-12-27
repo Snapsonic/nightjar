@@ -28,8 +28,8 @@ const PLAN_STYLES: Record<Plan, string> = {
 };
 
 const PAID_PLANS = [
-  { id: "plus", name: "Plus", price: "US$4.99/month", days: 30, storage: "50 GB" },
-  { id: "pro", name: "Pro", price: "US$9.99/month", days: 60, storage: "100 GB" },
+  { id: "plus", name: "Plus", price: "US$4.99/month", yearly: "US$39", days: 30, storage: "50 GB" },
+  { id: "pro", name: "Pro", price: "US$9.99/month", yearly: null, days: 60, storage: "100 GB" },
 ] as const;
 
 // Fixed locale and zone so the server and browser render the same text.
@@ -173,6 +173,16 @@ export function PlanCard(props: PlanCardProps) {
               >
                 {busy === p.id ? "Opening checkout…" : `Choose ${p.name}`}
               </button>
+              {p.yearly && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => open(`${p.id}_yearly`, { action: "checkout", plan: `${p.id}_yearly` })}
+                  className="mt-2 w-full rounded-lg border border-night-500 px-4 py-2 text-sm font-medium text-fog-100 transition-colors hover:border-ember-500 disabled:opacity-60"
+                >
+                  {busy === `${p.id}_yearly` ? "Opening checkout…" : `Pay ${p.yearly} a year instead`}
+                </button>
+              )}
             </div>
           ))}
         </div>

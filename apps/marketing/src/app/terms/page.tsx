@@ -36,7 +36,7 @@ export default function TermsPage() {
           <ul className="mt-3 list-disc space-y-2 pl-5">
             <li>
               The optional cloud at app.nightjar.ca is operated by{" "}
-              {site.company}. Paid plans are billed monthly and can be
+              {site.company}. Paid plans are billed monthly or yearly and can be
               cancelled anytime; access to paid features ends at the close of
               the billing period. If a payment fails or your plan ends, we keep
               your clips for a further 14 days before the free plan&apos;s

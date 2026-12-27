@@ -31,24 +31,30 @@ async function stripe(method, route, params = {}) {
 }
 
 const prices = {};
-for (const [plan, name, cents] of [["plus", "Nightjar Plus", 499], ["pro", "Nightjar Pro", 999]]) {
-  const lookup = `nightjar_${plan}_monthly`;
+for (const [id, plan, name, interval, cents] of [
+  ["plus", "plus", "Nightjar Plus", "month", 499],
+  ["plusYearly", "plus", "Nightjar Plus", "year", 3900],
+  ["pro", "pro", "Nightjar Pro", "month", 999],
+]) {
+  const lookup = `nightjar_${plan}_${interval}ly`;
   let [price] = (await stripe("GET", "/prices", { "lookup_keys[]": lookup, active: "true" })).data;
   price ??= await stripe("POST", "/prices", {
     currency: "usd",
     unit_amount: String(cents),
-    "recurring[interval]": "month",
+    "recurring[interval]": interval,
     lookup_key: lookup,
     "metadata[nightjar_plan]": plan,
-    "product_data[name]": name,
+    // The yearly price belongs to the same product as the monthly one.
+    ...(prices[plan] ? { product: prices[plan].product } : { "product_data[name]": name }),
   });
-  prices[plan] = price;
-  console.log(`${name}: $${(price.unit_amount / 100).toFixed(2)}/month (${price.id})`);
+  prices[id] = price;
+  console.log(`${name}: $${(price.unit_amount / 100).toFixed(2)}/${interval} (${price.id})`);
 }
 
 const portals = (await stripe("GET", "/billing_portal/configurations", { active: "true", limit: "100" })).data;
-let portal = portals.find((c) => c.metadata?.nightjar === "1");
-portal ??= await stripe("POST", "/billing_portal/configurations", {
+const existing = portals.find((c) => c.metadata?.nightjar === "1");
+// Updated in place on a re-run, so new prices reach the portal.
+const portal = await stripe("POST", `/billing_portal/configurations${existing ? `/${existing.id}` : ""}`, {
   "metadata[nightjar]": "1",
   "business_profile[privacy_policy_url]": "https://nightjar.ca/privacy",
   "business_profile[terms_of_service_url]": "https://nightjar.ca/terms",
@@ -61,6 +67,7 @@ portal ??= await stripe("POST", "/billing_portal/configurations", {
   "features[subscription_update][proration_behavior]": "always_invoice",
   "features[subscription_update][products][0][product]": prices.plus.product,
   "features[subscription_update][products][0][prices][0]": prices.plus.id,
+  "features[subscription_update][products][0][prices][1]": prices.plusYearly.id,
   "features[subscription_update][products][1][product]": prices.pro.product,
   "features[subscription_update][products][1][prices][0]": prices.pro.id,
 });
