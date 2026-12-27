@@ -57,3 +57,13 @@ body {
     ),
     var(--color-night-900);
 }
+
+/* Invoices print on white paper. */
+@media print {
+  html {
+    color-scheme: light;
+  }
+  body.app-bg {
+    background: #fff;
+  }
+}

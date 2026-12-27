@@ -5,12 +5,12 @@
 // back from Stripe, so late, repeated or out-of-order events all end in the
 // same, current state. Any failure returns 500 and Stripe retries for days.
 //
-// A paid invoice sends the customer a receipt; it never changes the plan.
-import { adminClient, json } from "../_shared/util.ts";
+// A paid invoice sends the customer a receipt, and a newly saved card is put on
+// the subscription; neither changes the plan.
+import { adminClient, appUrl, json } from "../_shared/util.ts";
 import { sendReceipt } from "../_shared/receipt.ts";
 import { stripe, verifyStripeSignature } from "../_shared/stripe.ts";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { readSubscription, saveSubscription } from "../_shared/subscription.ts";
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
@@ -25,7 +25,8 @@ Deno.serve(async (req) => {
     const object = event.data?.object ?? {};
     const isInvoice = event.type === "invoice.paid";
     const subscriptionId = event.type === "checkout.session.completed"
-      ? object.subscription
+      // "Change card" in Nightjar opens a checkout that only saves a card.
+      ? object.subscription ?? object.metadata?.nightjar_subscription
       : isInvoice
       // Older Stripe API versions put it on the invoice itself.
       ? object.parent?.subscription_details?.subscription ?? object.subscription
@@ -33,55 +34,49 @@ Deno.serve(async (req) => {
     if (typeof subscriptionId !== "string") return json({ result: "ignored" });
 
     const sub = await stripe("GET", `/subscriptions/${encodeURIComponent(subscriptionId)}`);
-    const item = sub.items?.data?.[0];
-    const plan = item?.price?.metadata?.nightjar_plan;
-    const owner = sub.metadata?.owner_id;
-    // The Stripe account may sell other things; those are not ours to handle.
-    if ((plan !== "plus" && plan !== "pro") || !UUID.test(owner ?? "")) return json({ result: "ignored" });
+    const ours = readSubscription(sub);
+    if (!ours) return json({ result: "ignored" });
 
-    const periodEnd = item.current_period_end ?? sub.current_period_end;
+    if (event.type === "checkout.session.completed" && object.mode === "setup") {
+      if (object.customer !== ours.customer) return json({ result: "ignored" });
+      if (sub.status === "canceled" || sub.status === "incomplete_expired") return json({ result: "plan ended" });
+      const setup = await stripe("GET", `/setup_intents/${object.setup_intent}`);
+      if (typeof setup.payment_method !== "string") throw new Error(`no card on ${object.setup_intent}`);
+      await stripe("POST", `/subscriptions/${sub.id}`, { default_payment_method: setup.payment_method });
+      return json({ result: "card changed" });
+    }
 
     if (isInvoice) {
       if (!(object.amount_paid > 0) || !object.customer_email) return json({ result: "no receipt" });
       // Stripe can send the same event twice. The customer record remembers the
       // latest receipt straight away; sendReceipt() catches older repeats, which
       // Postmark's search only shows after a short delay.
-      const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
-      const customer = await stripe("GET", `/customers/${customerId}`);
+      const customer = await stripe("GET", `/customers/${ours.customer}`);
       if (customer.metadata?.nightjar_receipt === object.id) return json({ result: "receipt duplicate" });
       const { data: profile } = await adminClient()
-        .from("profiles").select("timezone").eq("id", owner).maybeSingle();
-      const ending = sub.cancel_at_period_end || sub.cancel_at || sub.status === "canceled";
+        .from("profiles").select("timezone").eq("id", ours.owner).maybeSingle();
+      const ending = ours.ending || sub.status === "canceled";
       const result = await sendReceipt(object.customer_email, object.id, {
-        plan,
+        plan: ours.plan,
         first: object.billing_reason === "subscription_create",
         amount: object.amount_paid,
         tax: (object.total_taxes ?? []).reduce((sum: number, t: { amount: number }) => sum + t.amount, 0),
         currency: object.currency,
         paidAt: new Date((object.status_transitions?.paid_at ?? event.created) * 1000),
-        renewsAt: periodEnd && !ending ? new Date(periodEnd * 1000) : null,
+        renewsAt: ours.periodEnd && !ending ? new Date(ours.periodEnd * 1000) : null,
         number: object.number ?? null,
-        url: object.hosted_invoice_url ?? null,
+        url: `${appUrl()}/invoices/${object.id}`,
         timeZone: profile?.timezone ?? null,
       });
       // The receipt is out, so a failure here must not make Stripe retry.
-      await stripe("POST", `/customers/${customerId}`, { "metadata[nightjar_receipt]": object.id })
+      await stripe("POST", `/customers/${ours.customer}`, { "metadata[nightjar_receipt]": object.id })
         .catch((err) => console.error("stripe-webhook: receipt not recorded:", err.message));
       return json({ result: `receipt ${result}` });
     }
 
-    const { data, error } = await adminClient().rpc("apply_stripe_subscription", {
-      p_owner: owner,
-      p_customer: typeof sub.customer === "string" ? sub.customer : sub.customer.id,
-      p_subscription: sub.id,
-      p_plan: plan,
-      p_status: sub.status,
-      p_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
-      p_cancel_at_period_end: Boolean(sub.cancel_at_period_end || sub.cancel_at),
-    });
-    if (error) throw new Error(error.message);
-    if (data === "no_account") console.error(`stripe-webhook: ${sub.id} belongs to a deleted account`);
-    return json({ result: data });
+    const result = await saveSubscription(sub, ours);
+    if (result === "no_account") console.error(`stripe-webhook: ${sub.id} belongs to a deleted account`);
+    return json({ result });
   } catch (err) {
     console.error("stripe-webhook:", err instanceof Error ? err.message : err);
     return json({ error: "failed" }, 500);

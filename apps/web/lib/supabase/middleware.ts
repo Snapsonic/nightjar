@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@nightjar/db";
 import { getSupabaseEnv } from "@/lib/env";
+import { safeNext } from "@/lib/safe-next";
 
 /** Paths reachable without a session. /s/<token> is the public clip-share page. */
 function isPublicPath(pathname: string): boolean {
@@ -47,14 +48,13 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.search = "";
+    // So a link in an email still opens the right page after signing in.
+    if (pathname !== "/") redirectUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(redirectUrl);
   }
 
   if (user && pathname.startsWith("/login")) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/";
-    redirectUrl.search = "";
-    return NextResponse.redirect(redirectUrl);
+    return NextResponse.redirect(new URL(safeNext(request.nextUrl.searchParams.get("next")), request.url));
   }
 
   return supabaseResponse;

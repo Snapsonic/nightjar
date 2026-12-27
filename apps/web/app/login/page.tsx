@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LoginForm } from "@/components/login-form";
 import { Wordmark } from "@/components/wordmark";
+import { safeNext } from "@/lib/safe-next";
 
 export const metadata: Metadata = {
   title: "Sign in — Nightjar",
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string | string[] }>;
 }) {
   const params = await searchParams;
   const initialError =
@@ -20,7 +21,7 @@ export default async function LoginPage({
       <div className="mb-8">
         <Wordmark />
       </div>
-      <LoginForm initialError={initialError} />
+      <LoginForm initialError={initialError} next={safeNext([params.next].flat()[0])} />
       <p className="mt-8 max-w-sm text-center text-xs leading-relaxed text-fog-500">
         Nightjar is an open-source NVR — your cameras record at home, and this cloud keeps you
         connected to them.{" "}

@@ -18,6 +18,9 @@ export function handleOptions(req: Request): Response | null {
   return null;
 }
 
+/** Where customers use Nightjar, without a trailing slash. */
+export const appUrl = () => Deno.env.get("NIGHTJAR_APP_URL") ?? "https://app.nightjar.ca";
+
 /** Service-role client — bypasses RLS. Never expose to callers. */
 export function adminClient() {
   return createClient(

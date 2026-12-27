@@ -36,7 +36,7 @@ const NAV: NavItem[] = [
     href: "/settings",
     label: "Settings",
     icon: GearIcon,
-    isActive: (p) => p.startsWith("/settings"),
+    isActive: (p) => p.startsWith("/settings") || p.startsWith("/invoices"),
   },
 ];
 
@@ -46,7 +46,7 @@ export function Sidebar() {
   return (
     <>
       {/* Desktop: fixed left rail */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-night-700 bg-night-850/80 backdrop-blur md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-night-700 bg-night-850/80 backdrop-blur md:flex print:hidden">
         <div className="px-5 pt-6 pb-8">
           <Link href="/" aria-label="Nightjar home">
             <Wordmark />
@@ -92,7 +92,7 @@ export function Sidebar() {
       {/* Mobile: bottom tab bar */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-night-700 bg-night-850/95 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-night-700 bg-night-850/95 backdrop-blur md:hidden print:hidden"
       >
         {NAV.map((item) => {
           const active = item.isActive(pathname);

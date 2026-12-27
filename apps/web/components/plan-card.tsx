@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { ManagePlan } from "@/components/manage-plan";
 import { callEdgeFunction } from "@/lib/edge";
 
 type Plan = "free" | "plus" | "pro";
@@ -19,6 +20,8 @@ export interface PlanCardProps {
   limitBytes: number | null;
   /** Just back from a completed checkout. */
   justPaid: boolean;
+  /** Just back from saving a new card. */
+  cardSaved: boolean;
 }
 
 const PLAN_STYLES: Record<Plan, string> = {
@@ -119,7 +122,7 @@ export function PlanCard(props: PlanCardProps) {
             : `Your last payment didn't go through. Update your card by ${formatDate(graceUntil)} to keep clips older than 3 days.`}
         </p>
       )}
-      {paid && cancelAtPeriodEnd && periodEnd && (
+      {!ended && cancelAtPeriodEnd && periodEnd && (
         <p className="mt-4 text-sm text-fog-300">Your plan ends on {formatDate(periodEnd)}.</p>
       )}
       {paid && !cancelAtPeriodEnd && hasBilling && periodEnd && (
@@ -187,15 +190,14 @@ export function PlanCard(props: PlanCardProps) {
           ))}
         </div>
       )}
-      {!canBuy && enabled && (
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => open("portal", { action: "portal" })}
-          className="mt-4 rounded-lg border border-night-500 px-4 py-2 text-sm font-medium text-fog-100 transition-colors hover:border-ember-500 disabled:opacity-60"
-        >
-          {busy === "portal" ? "Opening…" : lapsed ? "Update your card" : "Manage plan"}
-        </button>
+      {hasBilling && enabled && (
+        <ManagePlan
+          live={!ended}
+          pastDue={!paid}
+          ending={cancelAtPeriodEnd}
+          cardSaved={props.cardSaved}
+          periodEnd={periodEnd ? formatDate(periodEnd) : null}
+        />
       )}
       {enabled === false && plan === "free" && (
         <p className="mt-4 text-xs text-fog-500">Paid plans aren&apos;t open yet.</p>

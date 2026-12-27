@@ -7,6 +7,12 @@ export const stripeConfigured = () => Boolean(Deno.env.get("STRIPE_SECRET_KEY"))
 
 type Params = Record<string, string | number | boolean | undefined>;
 
+export class StripeError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string | null) {
+    super(message);
+  }
+}
+
 // deno-lint-ignore no-explicit-any
 export async function stripe(method: "GET" | "POST", path: string, params: Params = {}, idempotencyKey?: string): Promise<any> {
   const form = new URLSearchParams();
@@ -26,7 +32,11 @@ export async function stripe(method: "GET" | "POST", path: string, params: Param
     body: method === "POST" ? form : undefined,
   });
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`stripe ${method} ${path}: ${body?.error?.message ?? res.status}`);
+  if (!res.ok) {
+    throw new StripeError(
+      `stripe ${method} ${path}: ${body?.error?.message ?? res.status}`, res.status, body?.error?.code ?? null,
+    );
+  }
   return body;
 }
 

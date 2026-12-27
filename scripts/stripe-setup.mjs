@@ -135,6 +135,8 @@ const existing = portals.find((c) => c.metadata?.nightjar === "1");
 // Updated in place on a re-run, so new prices reach the portal.
 const portal = await stripe("POST", `/billing_portal/configurations${existing ? `/${existing.id}` : ""}`, {
   "metadata[nightjar]": "1",
+  // Stripe shows the account's own name and logo here; this line is all we can set.
+  "business_profile[headline]": "Nightjar, a department of Snapsonic",
   "business_profile[privacy_policy_url]": "https://nightjar.ca/privacy",
   "business_profile[terms_of_service_url]": "https://nightjar.ca/terms",
   "features[invoice_history][enabled]": "true",

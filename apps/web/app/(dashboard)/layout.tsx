@@ -22,7 +22,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     <div className="min-h-dvh">
       <TimezoneSync userId={user.id} current={profile?.timezone ?? null} />
       <Sidebar />
-      <main className="min-h-dvh px-4 pt-6 pb-24 sm:px-6 md:pt-8 md:pb-10 md:pl-[17rem] lg:pr-10 lg:pl-[17.5rem]">
+      <main className="min-h-dvh px-4 pt-6 pb-24 sm:px-6 md:pt-8 md:pb-10 md:pl-[17rem] lg:pr-10 lg:pl-[17.5rem] print:p-0">
         <div className="mx-auto w-full max-w-6xl">{children}</div>
       </main>
     </div>

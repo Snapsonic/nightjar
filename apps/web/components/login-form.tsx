@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { NEXT_COOKIE } from "@/lib/safe-next";
 import { getBrowserClient } from "@/lib/supabase/client";
 
 type Mode = "signin" | "signup";
 
-export function LoginForm({ initialError }: { initialError: string | null }) {
+export function LoginForm({ initialError, next }: { initialError: string | null; next: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
@@ -30,7 +31,7 @@ export function LoginForm({ initialError }: { initialError: string | null }) {
           setError(err.message);
           return;
         }
-        router.push("/");
+        router.push(next);
         router.refresh();
       } else {
         const { data, error: err } = await supabase.auth.signUp({
@@ -43,7 +44,7 @@ export function LoginForm({ initialError }: { initialError: string | null }) {
           return;
         }
         if (data.session) {
-          router.push("/");
+          router.push(next);
           router.refresh();
         } else {
           setNotice("Check your email to confirm your account, then come back and sign in.");
@@ -62,6 +63,7 @@ export function LoginForm({ initialError }: { initialError: string | null }) {
     setBusy("magic");
     setError(null);
     setNotice(null);
+    document.cookie = `${NEXT_COOKIE}=${encodeURIComponent(next)}; path=/; max-age=3600; samesite=lax`;
     const supabase = getBrowserClient();
     try {
       const { error: err } = await supabase.auth.signInWithOtp({

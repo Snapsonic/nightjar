@@ -126,6 +126,7 @@ export default async function SettingsPage({
           usedBytes={storageRes.data?.used_bytes ?? null}
           limitBytes={storageRes.data?.limit_bytes ?? null}
           justPaid={billing === "success"}
+          cardSaved={billing === "card"}
         />
 
         <section className="rounded-2xl border border-night-600 bg-night-850 p-6">
