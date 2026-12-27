@@ -287,11 +287,9 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Bulletproof alert email: tables + inline styles only, max-width 480, no
- * external images (the crescent moon is a styled text glyph — SVG-in-<img>
- * and remote assets are unreliable in Gmail). Colors are the Nightjar dark
- * theme and are forced inline, so the card reads the same in Gmail light and
- * dark modes.
+ * Alert email, in the same look as the account emails built by
+ * scripts/build-email-templates.mjs: tables + inline styles, max-width 480,
+ * light by default with a dark version for clients that ask for one.
  */
 export interface EmailExtras {
   /** Signed thumbnail URL — the hero image. Clients that block images still
@@ -323,71 +321,67 @@ export function buildEmailHtml(
   const ctaHref = escapeHtml(link?.url ?? EVENTS_URL);
   const ctaLabel = link ? "Watch clip" : "View events";
   const note = buildLinkNote(link, now);
-  const font =
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-  // Hero: the thumbnail, wrapped in the same link as the CTA so tapping the
-  // picture does the obvious thing. Omitted entirely when there is no clip.
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   const heroRow = extras.thumbnailUrl
     ? `
-        <tr>
-          <td style="padding:22px 20px 0 20px;">
-            <a href="${escapeHtml(link?.url ?? EVENTS_URL)}" target="_blank" style="text-decoration:none;">
-              <img src="${escapeHtml(extras.thumbnailUrl)}" width="440" alt="${kindLabel} at ${camera}"
-                style="display:block;width:100%;max-width:440px;height:auto;border-radius:12px;border:1px solid #232a3b;" />
-            </a>
-          </td>
-        </tr>`
+            <tr>
+              <td style="padding:0;">
+                <a href="${ctaHref}" target="_blank" style="text-decoration:none;"><img src="${escapeHtml(extras.thumbnailUrl)}" width="480" alt="${kindLabel} at ${camera}" style="display:block;width:100%;height:auto;border:0;border-radius:12px 12px 0 0;"></a>
+              </td>
+            </tr>`
     : "";
-  const metaLine = confidence ? `at ${camera} &middot; ${time} &middot; ${escapeHtml(confidence)}` : `at ${camera} &middot; ${time}`;
-  const noteRow = note
-    ? `
-              <tr>
-                <td style="padding:10px 2px 0 2px;font-family:${font};font-size:12px;line-height:1.5;color:#5b6375;">
-                  ${escapeHtml(note)}
-                </td>
-              </tr>`
-    : "";
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;padding:0;background-color:#0a0c13;">
-  <tr>
-    <td align="center" style="padding:32px 16px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="480" style="width:100%;max-width:480px;background-color:#131722;border:1px solid #232a3b;border-radius:16px;">
-        <tr>
-          <td style="padding:28px 32px 0 32px;font-family:${font};">
-            <span style="font-size:16px;font-weight:600;letter-spacing:0.02em;color:#e8eaf0;">nightjar<span style="color:#f0a441;">.</span></span>
-          </td>
-        </tr>
-        ${heroRow}
-        <tr>
-          <td style="padding:22px 32px 6px 32px;font-family:${font};font-size:26px;line-height:1.25;font-weight:700;color:#ffffff;">
-            ${kindLabel} detected
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:0 32px;font-family:${font};font-size:14px;line-height:1.5;color:#8b93a7;">
-            ${metaLine}
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:26px 32px 30px 32px;">
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-              <tr>
-                <td align="center" style="border-radius:10px;background-color:#f0a441;">
-                  <a href="${ctaHref}" target="_blank" style="display:inline-block;padding:12px 28px;font-family:${font};font-size:14px;font-weight:700;color:#0a0c13;text-decoration:none;border-radius:10px;">${ctaLabel}</a>
-                </td>
-              </tr>${noteRow}
-            </table>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:18px 32px 24px 32px;border-top:1px solid #232a3b;font-family:${font};font-size:12px;line-height:1.6;color:#5b6375;">
-            You&#39;re getting this because ${escapeHtml(kind)} alerts are on.
-            Manage at <a href="https://app.nightjar.ca/settings" target="_blank" style="color:#8b93a7;text-decoration:underline;">app.nightjar.ca/settings</a>.
-          </td>
-        </tr>
-      </table>
-    </td>
-  </tr>
-</table>`;
+  const small = "margin:12px 0 0;font-size:13px;line-height:1.5;color:#5d636f;";
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
+    <title>${kindLabel} at ${camera}</title>
+    <style>
+      @media (prefers-color-scheme: dark) {
+        .page { background-color: #0b0c0f !important; }
+        .card { background-color: #1b1e25 !important; }
+        .ink { color: #edebe5 !important; }
+        .soft { color: #adb2bc !important; }
+      }
+    </style>
+  </head>
+  <body class="page" style="margin:0;padding:0;background-color:#eef0f3;">
+    <table class="page" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eef0f3;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+            <tr>
+              <td style="padding:0 4px 16px;font-family:${font};">
+                <img src="https://app.nightjar.ca/icon-192.png" width="32" height="32" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:8px;">
+                <span class="ink" style="padding-left:8px;font-size:17px;font-weight:600;vertical-align:middle;color:#14161b;">Nightjar</span>
+              </td>
+            </tr>${heroRow}
+            <tr>
+              <td class="card" style="padding:28px 32px 32px;border-radius:${heroRow ? "0 0 12px 12px" : "12px"};background-color:#ffffff;font-family:${font};">
+                <h1 class="ink" style="margin:0;font-size:24px;line-height:1.25;font-weight:700;color:#14161b;">${kindLabel} at ${camera}</h1>
+                <p class="ink" style="margin:8px 0 0;font-size:16px;line-height:1.5;color:#14161b;">${time}${confidence ? `, ${confidence}` : ""}</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
+                  <tr>
+                    <td bgcolor="#f0ab3c" style="border-radius:8px;background-color:#f0ab3c;">
+                      <a href="${ctaHref}" target="_blank" style="display:inline-block;padding:13px 26px;font-family:${font};font-size:16px;line-height:1.25;font-weight:600;color:#14161b;text-decoration:none;">${ctaLabel}</a>
+                    </td>
+                  </tr>
+                </table>${note ? `
+                <p class="soft" style="${small}">${escapeHtml(note)}</p>` : ""}
+              </td>
+            </tr>
+            <tr>
+              <td class="soft" style="padding:20px 4px 0;font-family:${font};font-size:13px;line-height:1.5;color:#5d636f;">You&#39;re getting this because ${escapeHtml(kind)} alerts are on. <a class="soft" href="https://app.nightjar.ca/settings" target="_blank" style="color:#5d636f;text-decoration:underline;">Change your alerts</a></td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 }
 
 export function buildEmailText(
