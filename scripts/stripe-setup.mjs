@@ -162,6 +162,7 @@ const hook = await stripe("POST", "/webhook_endpoints", {
   "enabled_events[1]": "customer.subscription.created",
   "enabled_events[2]": "customer.subscription.updated",
   "enabled_events[3]": "customer.subscription.deleted",
+  "enabled_events[4]": "invoice.paid", // sends the receipt
 });
 
 const dir = mkdtempSync(path.join(tmpdir(), "nightjar-stripe-"));
