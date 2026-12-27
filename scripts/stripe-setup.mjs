@@ -2,7 +2,9 @@
 // Creates everything Nightjar needs in a Stripe account: the Plus and Pro
 // products and prices, the customer portal and the webhook. Safe to re-run.
 //
-//   STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup.mjs <supabase-project-ref>
+//   node scripts/stripe-setup.mjs <supabase-project-ref>
+//
+// Asks for the Stripe secret key without showing it, then asks you to confirm.
 //
 // Stores the resulting secrets in the Supabase project; prints no secrets.
 import { spawnSync } from "node:child_process";
@@ -10,11 +12,68 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const key = process.env.STRIPE_SECRET_KEY;
 const ref = process.argv[2];
-if (!key || !/^[a-z]{20}$/.test(ref ?? "")) {
-  console.error("usage: STRIPE_SECRET_KEY=sk_... node scripts/stripe-setup.mjs <supabase-project-ref>");
+if (!/^[a-z]{20}$/.test(ref ?? "")) {
+  console.error("usage: node scripts/stripe-setup.mjs <supabase-project-ref>");
   process.exit(1);
+}
+if (!process.stdin.isTTY || !process.stdout.isTTY) {
+  console.error("Run this yourself in a terminal: it asks for a key and a confirmation.");
+  process.exit(1);
+}
+
+// Raw mode goes on before the question is shown, so a pasted key is never echoed.
+function ask(question, hidden = false) {
+  const { stdin, stdout } = process;
+  return new Promise((resolve) => {
+    let answer = "";
+    stdin.setRawMode(true);
+    stdin.setEncoding("utf8");
+    const onData = (text) => {
+      // Terminals wrap pasted text in these markers.
+      for (const ch of text.replace(/\x1b\[20[01]~/g, "")) {
+        if (ch === "\r" || ch === "\n") {
+          stdin.off("data", onData);
+          stdin.setRawMode(false);
+          stdin.pause();
+          stdout.write("\n");
+          resolve(answer.trim());
+          return;
+        }
+        if (ch === "\x03") {
+          stdin.setRawMode(false);
+          stdout.write("\nNothing was changed.\n");
+          process.exit(130);
+        }
+        if (ch === "\x7f" || ch === "\b") {
+          if (answer && !hidden) stdout.write("\b \b");
+          answer = answer.slice(0, -1);
+        } else if (ch >= " ") {
+          answer += ch;
+          if (!hidden) stdout.write(ch);
+        }
+      }
+    };
+    stdin.on("data", onData);
+    stdin.resume();
+    stdout.write(question);
+  });
+}
+
+const key = await ask("Stripe secret key (hidden as you paste): ", true);
+const mode = /^(sk|rk)_(test|live)_\w+$/.exec(key)?.[2];
+if (!mode) {
+  console.error("That isn't a Stripe secret key. It starts with sk_test_ or sk_live_ (not pk_).");
+  process.exit(1);
+}
+console.log(
+  mode === "live"
+    ? "LIVE key: customers will be charged real money."
+    : "Test key: no real money moves, but anyone can get a paid plan with Stripe's test card.",
+);
+if ((await ask(`Turn on ${mode} payments for Supabase project ${ref}? Type yes: `)) !== "yes") {
+  console.log("Nothing was changed.");
+  process.exit(0);
 }
 const base = process.env.STRIPE_API_BASE ?? "https://api.stripe.com";
 
@@ -93,7 +152,8 @@ try {
     `STRIPE_SECRET_KEY=${key}\nSTRIPE_WEBHOOK_SECRET=${hook.secret}\nSTRIPE_PORTAL_CONFIG=${portal.id}\n`,
     { mode: 0o600 },
   );
-  const out = spawnSync("npx", ["supabase", "secrets", "set", "--project-ref", ref, "--env-file", file], {
+  // --yes: the person running this confirmed above.
+  const out = spawnSync("npx", ["supabase", "secrets", "set", `--remote=${ref}`, "--env-file", file, "--yes"], {
     stdio: ["ignore", "ignore", "inherit"],
   });
   if (out.status !== 0) {
@@ -104,4 +164,4 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 for (const w of old) await stripe("DELETE", `/webhook_endpoints/${w.id}`);
-console.log(`Webhook: ${url}\nPaid plans are on (${key.includes("_live_") ? "LIVE" : "test"} mode).`);
+console.log(`Webhook: ${url}\nPaid plans are on (${mode} mode).`);
