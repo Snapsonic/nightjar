@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
       "branding_settings[display_name]": "Nightjar",
       "branding_settings[icon][type]": "url",
       "branding_settings[icon][url]": "https://app.nightjar.ca/icon-512.png",
-      "custom_text[submit][message]": "Nightjar and Magpipe are both run by Snapsonic.",
+      "custom_text[submit][message]": "A department of Snapsonic",
       success_url: `${settingsUrl()}?billing=success`,
       cancel_url: settingsUrl(),
     });
