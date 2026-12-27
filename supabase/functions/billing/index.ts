@@ -97,6 +97,10 @@ Deno.serve(async (req) => {
       "line_items[0][price]": price,
       "line_items[0][quantity]": 1,
       "subscription_data[metadata][owner_id]": user.id,
+      // The Stripe account may belong to another business, so name ourselves.
+      "branding_settings[display_name]": "Nightjar",
+      "branding_settings[icon][type]": "url",
+      "branding_settings[icon][url]": "https://app.nightjar.ca/icon-512.png",
       success_url: `${settingsUrl()}?billing=success`,
       cancel_url: settingsUrl(),
     });

@@ -115,7 +115,11 @@ for (const [id, plan, name, interval, cents] of [
   if (price.tax_behavior === "unspecified") {
     price = await stripe("POST", `/prices/${price.id}`, { tax_behavior: "exclusive" });
   }
-  await stripe("POST", `/products/${price.product}`, { tax_code: TAX_CODE });
+  await stripe("POST", `/products/${price.product}`, {
+    tax_code: TAX_CODE,
+    // Card statements say Nightjar even if the Stripe account belongs to another business.
+    statement_descriptor: "NIGHTJAR",
+  });
   prices[id] = price;
   console.log(`${name}: $${(price.unit_amount / 100).toFixed(2)}/${interval} (${price.id})`);
 }
