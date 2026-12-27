@@ -123,7 +123,7 @@ export function Pricing() {
       </div>
 
       <p className="mt-6 text-sm text-ink-500">
-        All prices in USD (yes, even though we&apos;re Canadian). Billed
+        Prices in US dollars. In Canada: Plus CA$6.99/mo or CA$54.99/yr, Pro CA$13.99/mo. Billed
         monthly, or yearly on Plus. Cancel anytime — your recordings are on your disk either way.
       </p>
     </Section>

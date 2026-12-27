@@ -94,10 +94,12 @@ async function stripe(method, route, params = {}) {
 const TAX_CODE = "txcd_10103000"; // Software as a service, personal use
 
 const prices = {};
-for (const [id, plan, name, interval, cents] of [
-  ["plus", "plus", "Nightjar Plus", "month", 499],
-  ["plusYearly", "plus", "Nightjar Plus", "year", 3900],
-  ["pro", "pro", "Nightjar Pro", "month", 999],
+// The last column is the fixed Canadian price; without one Stripe converts the
+// US price and adds a fee.
+for (const [id, plan, name, interval, cents, cadCents] of [
+  ["plus", "plus", "Nightjar Plus", "month", 499, 699],
+  ["plusYearly", "plus", "Nightjar Plus", "year", 3900, 5499],
+  ["pro", "pro", "Nightjar Pro", "month", 999, 1399],
 ]) {
   const lookup = `nightjar_${plan}_${interval}ly`;
   let [price] = (await stripe("GET", "/prices", { "lookup_keys[]": lookup, active: "true" })).data;
@@ -115,13 +117,17 @@ for (const [id, plan, name, interval, cents] of [
   if (price.tax_behavior === "unspecified") {
     price = await stripe("POST", `/prices/${price.id}`, { tax_behavior: "exclusive" });
   }
+  await stripe("POST", `/prices/${price.id}`, {
+    "currency_options[cad][unit_amount]": String(cadCents),
+    "currency_options[cad][tax_behavior]": "exclusive",
+  });
   await stripe("POST", `/products/${price.product}`, {
     tax_code: TAX_CODE,
     // Card statements say Nightjar even if the Stripe account belongs to another business.
     statement_descriptor: "NIGHTJAR",
   });
   prices[id] = price;
-  console.log(`${name}: $${(price.unit_amount / 100).toFixed(2)}/${interval} (${price.id})`);
+  console.log(`${name}: $${(price.unit_amount / 100).toFixed(2)}/${interval}, CA$${(cadCents / 100).toFixed(2)} in Canada (${price.id})`);
 }
 
 const portals = (await stripe("GET", "/billing_portal/configurations", { active: "true", limit: "100" })).data;
