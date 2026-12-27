@@ -31,7 +31,7 @@ Live view is WebRTC, end to end:
 1. Your browser (at app.nightjar.ca) creates a WebRTC offer (WHEP) and sends it to the node over the relayed realtime signaling channel.
 2. The node hands the offer to its local go2rtc instance and relays the answer back the same way.
 3. Browser and node then negotiate a direct peer-to-peer connection using STUN to discover their public addresses. Video flows directly between your phone and your house — not through Nightjar's servers.
-4. When a direct path is impossible (strict NATs, some cellular carriers), the cloud can issue short-lived TURN relay credentials (Cloudflare) as a fallback, where the deployment has them configured. The Pro plan includes priority TURN relay for tricky networks.
+4. When a direct path is impossible (strict NATs, some cellular carriers), the cloud can issue short-lived TURN relay credentials (Cloudflare) as a fallback, where the deployment has them configured. Priority TURN relay for tricky networks is coming soon to the Pro plan.
 
 This is why `network_mode: host` matters in the Docker setup: WebRTC needs real UDP connectivity to negotiate the peer-to-peer path.
 
