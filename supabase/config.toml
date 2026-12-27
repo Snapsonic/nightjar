@@ -24,3 +24,8 @@ verify_jwt = false
 # root so this file is picked up (or pass --no-verify-jwt explicitly).
 [functions.storage-gc]
 verify_jwt = false
+
+# stripe-webhook is called by Stripe with no Authorization header. It checks
+# the Stripe-Signature header against STRIPE_WEBHOOK_SECRET instead.
+[functions.stripe-webhook]
+verify_jwt = false

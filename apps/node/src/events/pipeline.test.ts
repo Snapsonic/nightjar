@@ -22,6 +22,7 @@ const EVENT_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 const NODE_ID = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff";
 
 interface Captured {
+  eventUpdates: Record<string, unknown>[];
   clipUpserts: Record<string, unknown>[];
   clipUpdates: { patch: Record<string, unknown>; eventId: string }[];
 }
@@ -30,7 +31,7 @@ interface Captured {
  * Just enough of the Supabase client for uploadEvent()/publishDriveUrl():
  * table upsert/update, the sign-upload function and signed-URL storage writes.
  */
-function fakeClient(captured: Captured): NightjarClient {
+function fakeClient(captured: Captured, signStatus = 200): NightjarClient {
   const okResult = { data: null, error: null };
   const client = {
     from(table: string) {
@@ -42,6 +43,7 @@ function fakeClient(captured: Captured): NightjarClient {
         update(patch: Record<string, unknown>) {
           return {
             eq(_column: string, value: string) {
+              if (table === "events") captured.eventUpdates.push(patch);
               if (table === "event_clips") {
                 captured.clipUpdates.push({ patch, eventId: value });
               }
@@ -53,6 +55,12 @@ function fakeClient(captured: Captured): NightjarClient {
     },
     functions: {
       invoke(_name: string, _opts: unknown) {
+        if (signStatus !== 200) {
+          return Promise.resolve({
+            data: null,
+            error: Object.assign(new Error("non-2xx"), { context: { status: signStatus } }),
+          });
+        }
         return Promise.resolve({
           data: {
             uploads: [
@@ -77,7 +85,7 @@ function fakeClient(captured: Captured): NightjarClient {
   return client as unknown as NightjarClient;
 }
 
-function makePipeline(): {
+function makePipeline(signStatus = 200): {
   pipeline: EventPipeline;
   db: NodeDb;
   captured: Captured;
@@ -92,7 +100,7 @@ function makePipeline(): {
   writeFileSync(path.join(dir, "clip.mp4"), "fake-mp4-bytes");
   writeFileSync(path.join(dir, "thumb.jpg"), "fake-jpg-bytes");
 
-  const captured: Captured = { clipUpserts: [], clipUpdates: [] };
+  const captured: Captured = { clipUpserts: [], clipUpdates: [], eventUpdates: [] };
   const db = new NodeDb(path.join(root, "db"));
   db.insertEvent({
     id: EVENT_ID,
@@ -106,7 +114,7 @@ function makePipeline(): {
   });
 
   const link = {
-    getClient: () => fakeClient(captured),
+    getClient: () => fakeClient(captured, signStatus),
     getNodeId: () => NODE_ID,
   } as unknown as CloudLink;
 
@@ -574,6 +582,26 @@ describe("sweep — a settled animal is one event, not many", () => {
       assert.ok(fx.inner.open.get(CAM2), "coming back is a new visit");
     } finally {
       fx.pipeline.stop();
+      rmSync(fx.root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("cloud storage full", () => {
+  const iterate = (p: EventPipeline): Promise<void> =>
+    (p as unknown as { uploaderIteration(): Promise<void> }).uploaderIteration();
+
+  it("gives up on a refused clip at once, so later events are not held up", async () => {
+    const fx = makePipeline(413);
+    try {
+      fx.db.enqueueUpload(EVENT_ID, fx.dir);
+      await iterate(fx.pipeline);
+      assert.equal(fx.db.nextUpload(), undefined, "queue moved on");
+      assert.equal(fx.db.getEvent(EVENT_ID)?.clip_status, "local");
+      assert.deepEqual(fx.captured.eventUpdates, [{ clip_status: "local" }]);
+      assert.equal(fx.captured.clipUpserts.length, 0);
+    } finally {
+      fx.db.close();
       rmSync(fx.root, { recursive: true, force: true });
     }
   });

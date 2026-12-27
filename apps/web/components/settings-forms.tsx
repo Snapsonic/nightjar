@@ -69,42 +69,6 @@ export function DisplayNameForm({
   );
 }
 
-/* ---------- plan ---------- */
-
-const PLAN_STYLES: Record<"free" | "plus" | "pro", string> = {
-  free: "border-night-500 bg-night-800 text-fog-300",
-  plus: "border-ember-500/40 bg-ember-500/10 text-ember-300",
-  pro: "border-ember-400/60 bg-ember-500/20 text-ember-200",
-};
-
-export function PlanCard({ plan }: { plan: "free" | "plus" | "pro" }) {
-  return (
-    <section className="rounded-2xl border border-night-600 bg-night-850 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-fog-100">Plan</h2>
-          <p className="mt-1 text-xs text-fog-500">
-            Cloud clip storage and notification limits depend on your plan.
-          </p>
-        </div>
-        <span
-          className={`rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wider ${PLAN_STYLES[plan]}`}
-        >
-          {plan}
-        </span>
-      </div>
-      <button
-        type="button"
-        disabled
-        className="mt-4 cursor-not-allowed rounded-lg border border-night-500 px-4 py-2 text-sm font-medium text-fog-500"
-        title="Plan management is coming soon"
-      >
-        Manage plan — coming soon
-      </button>
-    </section>
-  );
-}
-
 /* ---------- notification toggles ---------- */
 
 export const KIND_LABELS: Record<EventKind, string> = {

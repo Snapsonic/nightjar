@@ -446,7 +446,10 @@ export type Database = {
       }
       subscriptions: {
         Row: {
+          cancel_at_period_end: boolean
           created_at: string
+          current_period_end: string | null
+          grace_until: string | null
           id: string
           owner_id: string
           plan: string
@@ -455,7 +458,10 @@ export type Database = {
           stripe_subscription_id: string | null
         }
         Insert: {
+          cancel_at_period_end?: boolean
           created_at?: string
+          current_period_end?: string | null
+          grace_until?: string | null
           id?: string
           owner_id: string
           plan?: string
@@ -464,7 +470,10 @@ export type Database = {
           stripe_subscription_id?: string | null
         }
         Update: {
+          cancel_at_period_end?: boolean
           created_at?: string
+          current_period_end?: string | null
+          grace_until?: string | null
           id?: string
           owner_id?: string
           plan?: string
@@ -488,6 +497,15 @@ export type Database = {
     }
     Functions: {
       jwt_node_id: { Args: never; Returns: string }
+      my_storage: {
+        Args: never
+        Returns: {
+          limit_bytes: number
+          plan: string
+          retention_days: number
+          used_bytes: number
+        }[]
+      }
       user_owns_node: { Args: { p_node_id: string }; Returns: boolean }
     }
     Enums: {

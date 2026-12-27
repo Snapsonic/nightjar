@@ -51,6 +51,16 @@ pnpm --filter @nightjar/node fetch-model
 
 Leave the `NIGHTJAR_SUPABASE_*` variables unset to develop local-only (the cloud link stays disabled). See the [node README](https://github.com/Snapsonic/nightjar/tree/main/apps/node) for the full module map and internals.
 
+## Turning on paid plans
+
+Paid plans are off until a Stripe account is connected. This creates the Plus and Pro prices, the customer portal and the webhook, and stores the keys in your Supabase project. It is safe to run again:
+
+```bash
+STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup.mjs <supabase-project-ref>
+```
+
+Start with a test key, buy a plan with Stripe's test card, then run it again with the live key.
+
 ## Where to start
 
 - Browse [good first issues](https://github.com/Snapsonic/nightjar/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).

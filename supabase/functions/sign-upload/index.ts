@@ -28,6 +28,12 @@ Deno.serve(async (req) => {
     .maybeSingle();
   if (!event) return json({ error: "event not found" }, 404);
 
+  // Checked before the cleanup below, so a refused upload deletes nothing.
+  // Recorders treat 413 as final and move on to the next clip.
+  const { data: full, error: limitError } = await admin.rpc("node_storage_full", { p_node: nodeId });
+  if (limitError) return json({ error: limitError.message }, 500);
+  if (full) return json({ error: "storage_full" }, 413);
+
   const uploads = [];
   for (const file of files as string[]) {
     const path = `${nodeId}/${eventId}/${file}`;

@@ -4,9 +4,9 @@ import {
   DisplayNameForm,
   NotificationChannels,
   NotificationToggles,
-  PlanCard,
   SignOutButton,
 } from "@/components/settings-forms";
+import { PlanCard } from "@/components/plan-card";
 import { DriveBackupCards } from "@/components/drive-settings";
 import { PushNotificationsCard } from "@/components/push-settings";
 import { SharingSettings } from "@/components/sharing-settings";
@@ -17,21 +17,28 @@ export const metadata: Metadata = {
   title: "Settings — Nightjar",
 };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ billing?: string }>;
+}) {
+  const { billing } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [profileRes, subscriptionRes, notificationRes, pushCountRes, driveClipRes, nodesRes] =
+  const [profileRes, subscriptionRes, notificationRes, pushCountRes, driveClipRes, nodesRes, storageRes] =
     await Promise.all([
     supabase
       .from("profiles")
       .select("display_name, notify_email, notify_phone, sharing_enabled, default_share_expiry_days")
       .eq("id", user.id)
       .maybeSingle(),
-    supabase.from("subscriptions").select("plan, status").eq("owner_id", user.id).maybeSingle(),
+    supabase.from("subscriptions").select(
+        "plan, status, grace_until, current_period_end, cancel_at_period_end, stripe_subscription_id",
+      ).eq("owner_id", user.id).maybeSingle(),
     supabase
       .from("notification_settings")
       .select("kinds, channels")
@@ -57,6 +64,8 @@ export default async function SettingsPage() {
         .from("nodes")
         .select("id, name, status, last_seen_at")
         .order("created_at", { ascending: true }),
+      // A failure here only hides the storage bar.
+      supabase.rpc("my_storage").maybeSingle(),
     ]);
 
   const firstError = profileRes.error ?? subscriptionRes.error ?? notificationRes.error;
@@ -107,7 +116,17 @@ export default async function SettingsPage() {
           </div>
         </section>
 
-        <PlanCard plan={toPlan(subscriptionRes.data?.plan ?? "free")} />
+        <PlanCard
+          plan={toPlan(storageRes.data?.plan ?? subscriptionRes.data?.plan ?? "free")}
+          status={subscriptionRes.data?.status ?? "active"}
+          hasBilling={Boolean(subscriptionRes.data?.stripe_subscription_id)}
+          graceUntil={subscriptionRes.data?.grace_until ?? null}
+          periodEnd={subscriptionRes.data?.current_period_end ?? null}
+          cancelAtPeriodEnd={subscriptionRes.data?.cancel_at_period_end ?? false}
+          usedBytes={storageRes.data?.used_bytes ?? null}
+          limitBytes={storageRes.data?.limit_bytes ?? null}
+          justPaid={billing === "success"}
+        />
 
         <section className="rounded-2xl border border-night-600 bg-night-850 p-6">
           <h2 className="text-sm font-semibold text-fog-100">Notifications</h2>

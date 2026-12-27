@@ -173,6 +173,9 @@ const UPLOAD_BACKOFF_BASE_MS = 5_000;
 const UPLOAD_BACKOFF_CAP_MS = 300_000;
 /** Serial queue: a permanently failing job must not block everything behind it. */
 const UPLOAD_MAX_ATTEMPTS = 50;
+
+/** The cloud will never take this clip (account full, or file too large). */
+class UploadRefusedError extends Error {}
 // Cloud clip retention is NOT the node's business any more. event_clips.
 // expires_at is derived server-side from the owner's plan by the
 // event_clips_set_expiry trigger (migration 0014_storage_gc), which
@@ -793,7 +796,9 @@ export class EventPipeline {
       // Dead-letter poisoned jobs: the queue is serial, so one job that can
       // never succeed blocks every event behind it forever. Missing clip
       // files are unrecoverable — abandon immediately instead of retrying.
-      const unrecoverable = (err as NodeJS.ErrnoException).code === "ENOENT";
+      // A refusal is just as final: retrying would hold up every later event.
+      const refused = err instanceof UploadRefusedError;
+      const unrecoverable = refused || (err as NodeJS.ErrnoException).code === "ENOENT";
       if (unrecoverable || job.attempts + 1 >= UPLOAD_MAX_ATTEMPTS) {
         this.deps.log.error(
           `upload of event ${job.event_id} abandoned after ${job.attempts + 1} attempts: ` +
@@ -801,6 +806,14 @@ export class EventPipeline {
         );
         this.deps.db.updateEventClipStatus(job.event_id, "local");
         this.deps.db.deleteUpload(job.id);
+        // Otherwise the app would show this clip as "uploading" forever.
+        if (refused) {
+          await this.deps.link
+            .getClient()
+            ?.from("events")
+            .update({ clip_status: "local" })
+            .eq("id", job.event_id);
+        }
         if (!this.deps.db.clipReferenced(job.event_id)) {
           rmSync(job.file, { recursive: true, force: true });
         }
@@ -849,7 +862,12 @@ export class EventPipeline {
     const { data: signData, error: signError } = await client.functions.invoke("sign-upload", {
       body: { eventId, files: ["clip.mp4", "thumb.jpg"] },
     });
-    if (signError) throw new Error(`sign-upload: ${signError.message}`);
+    if (signError) {
+      if ((signError as { context?: { status?: number } }).context?.status === 413) {
+        throw new UploadRefusedError("cloud storage is full for this account's plan");
+      }
+      throw new Error(`sign-upload: ${signError.message}`);
+    }
     const uploads = SignUploadResponse.parse(signData).uploads;
     const clipUpload = uploads.find((u) => u.file === "clip.mp4");
     const thumbUpload = uploads.find((u) => u.file === "thumb.jpg");
@@ -866,7 +884,13 @@ export class EventPipeline {
           contentType,
           upsert: true,
         });
-      if (error) throw new Error(`upload ${upload.file}: ${error.message}`);
+      if (error) {
+        const { status, statusCode } = error as { status?: number; statusCode?: string };
+        if (status === 413 || statusCode === "413") {
+          throw new UploadRefusedError(`${upload.file} is larger than the cloud accepts`);
+        }
+        throw new Error(`upload ${upload.file}: ${error.message}`);
+      }
     }
 
     // (d) event_clips row

@@ -38,7 +38,14 @@ export default function TermsPage() {
               The optional cloud at app.nightjar.ca is operated by{" "}
               {site.company}. Paid plans are billed monthly and can be
               cancelled anytime; access to paid features ends at the close of
-              the billing period.
+              the billing period. If a payment fails or your plan ends, we keep
+              your clips for a further 14 days before the free plan&apos;s
+              retention applies.
+            </li>
+            <li>
+              Each plan includes a set amount of cloud storage: 5 GB on Free,
+              50 GB on Plus and 100 GB on Pro. When it is full, new clips stay
+              on your own recorder until older ones expire.
             </li>
             <li>
               The service is young and in early access. We aim for it to be

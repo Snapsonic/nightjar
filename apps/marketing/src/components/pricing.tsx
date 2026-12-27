@@ -24,7 +24,7 @@ const plans: readonly Plan[] = [
       "24/7 local recording on your disk",
       "Remote live view, zero port forwarding",
       "AI detection on your hardware",
-      "3-day cloud event history",
+      "3-day cloud event history, up to 5 GB",
     ],
     cta: { label: "Start free", href: site.appUrl },
   },
@@ -36,7 +36,7 @@ const plans: readonly Plan[] = [
     blurb: "Longer memory and smarter mornings.",
     features: [
       "Everything in Free",
-      "30-day cloud event clips",
+      "30-day cloud event clips, up to 50 GB",
       "Smart alerts (person, vehicle, animal, package)",
       "AI daily digest of what happened overnight",
     ],
@@ -51,7 +51,7 @@ const plans: readonly Plan[] = [
     blurb: "For big camera walls and long tails of history.",
     features: [
       "Everything in Plus",
-      "60-day cloud event clips",
+      "60-day cloud event clips, up to 100 GB",
       "Familiar faces — coming",
       "Priority TURN relay for tricky networks",
     ],

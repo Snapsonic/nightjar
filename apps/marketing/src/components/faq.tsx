@@ -75,8 +75,9 @@ const items: readonly FaqItem[] = [
       <>
         Yes — paid plans are monthly with no contract. If you cancel, remote
         live view keeps working on the free tier, and your 24/7 recordings are
-        untouched because they were never ours to begin with. Cloud event clips
-        simply age out on the free tier&apos;s 3-day window.
+        untouched because they were never ours to begin with. Your cloud
+        event clips stay for two more weeks after your plan ends, then age out
+        on the free tier&apos;s 3-day window.
       </>
     ),
   },
