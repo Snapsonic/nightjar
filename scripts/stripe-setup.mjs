@@ -89,6 +89,10 @@ async function stripe(method, route, params = {}) {
   return body;
 }
 
+// Stripe needs a tax category to work out sales tax, and refuses checkouts
+// without one when the account uses Managed Payments.
+const TAX_CODE = "txcd_10103000"; // Software as a service, personal use
+
 const prices = {};
 for (const [id, plan, name, interval, cents] of [
   ["plus", "plus", "Nightjar Plus", "month", 499],
@@ -102,10 +106,16 @@ for (const [id, plan, name, interval, cents] of [
     unit_amount: String(cents),
     "recurring[interval]": interval,
     lookup_key: lookup,
+    tax_behavior: "exclusive",
     "metadata[nightjar_plan]": plan,
     // The yearly price belongs to the same product as the monthly one.
     ...(prices[plan] ? { product: prices[plan].product } : { "product_data[name]": name }),
   });
+  // Also repairs prices made by an earlier run of this script.
+  if (price.tax_behavior === "unspecified") {
+    price = await stripe("POST", `/prices/${price.id}`, { tax_behavior: "exclusive" });
+  }
+  await stripe("POST", `/products/${price.product}`, { tax_code: TAX_CODE });
   prices[id] = price;
   console.log(`${name}: $${(price.unit_amount / 100).toFixed(2)}/${interval} (${price.id})`);
 }
